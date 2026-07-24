@@ -1,0 +1,13 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/CrewTraining.API/CrewTraining.API.csproj" />
+    <Project Path="src/CrewTraining.Application/CrewTraining.Application.csproj" />
+    <Project Path="src/CrewTraining.Domain/CrewTraining.Domain.csproj" />
+    <Project Path="src/CrewTraining.Infrastructure/CrewTraining.Infrastructure.csproj" />
+    <Project Path="src/CrewTraining.Web/CrewTraining.Web.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/CrewTraining.IntegrationTests/CrewTraining.IntegrationTests.csproj" />
+    <Project Path="tests/CrewTraining.UnitTests/CrewTraining.UnitTests.csproj" />
+  </Folder>
+</Solution>

@@ -1,0 +1,49 @@
+# .NET
+bin/
+obj/
+*.user
+*.suo
+*.cache
+*.vs/
+*.DotSettings.user
+*.csproj.user
+
+# VS Code
+.vscode/
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
+.code-workspace
+
+# Environment
+.env
+*.env
+appsettings.*.local.json
+secrets.json
+appsettings.Development.json
+
+# Database
+*.db
+*.sqlite
+
+# OS
+.DS_Store
+Thumbs.db
+*.swp
+
+# Docker
+docker-compose.override.yml
+
+# NuGet
+**/packages/*
+!**/packages/build/
+*.nupkg
+**/NuGet.Config
+
+# Rider
+.idea/
+
+# macOS
+*.mds
+*.mdc
