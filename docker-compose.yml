@@ -1,0 +1,40 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: crewtraining-db
+    environment:
+      POSTGRES_DB: CrewTraining
+      POSTGRES_USER: crewadmin
+      POSTGRES_PASSWORD: CrewTraining2024!
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./data/init.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U crewadmin -d CrewTraining"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - crewtraining-network
+
+  pgadmin:
+    image: dpage/pgadmin4:latest
+    container_name: crewtraining-pgadmin
+    environment:
+      PGADMIN_DEFAULT_EMAIL: admin@crewtraining.com
+      PGADMIN_DEFAULT_PASSWORD: Admin123!
+    ports:
+      - "5050:80"
+    depends_on:
+      - postgres
+    networks:
+      - crewtraining-network
+
+volumes:
+  postgres_data:
+
+networks:
+  crewtraining-network:
+    driver: bridge
