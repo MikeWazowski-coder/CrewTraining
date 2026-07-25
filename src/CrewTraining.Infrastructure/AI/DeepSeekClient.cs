@@ -1,5 +1,4 @@
 using System.Net.Http.Json;
-using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Configuration;
 
@@ -9,15 +8,15 @@ public class DeepSeekClient
 {
     private readonly HttpClient _httpClient;
     private readonly string _apiKey;
-    private const string BaseUrl = "https://api.deepseek.com/v1";
 
     public DeepSeekClient(HttpClient httpClient, IConfiguration configuration)
     {
         _httpClient = httpClient;
         _apiKey = configuration["DeepSeek:ApiKey"] 
-            ?? throw new InvalidOperationException("DeepSeek API key not configured");
+            ?? throw new InvalidOperationException("DeepSeek API key not configured in appsettings.json");
         
-        _httpClient.BaseAddress = new Uri(BaseUrl);
+        // Устанавливаем API ключ
+        _httpClient.DefaultRequestHeaders.Remove("Authorization");
         _httpClient.DefaultRequestHeaders.Add("Authorization", $"Bearer {_apiKey}");
     }
 
@@ -45,10 +44,13 @@ public class DeepSeekClient
     }
 
     /// <summary>
-    /// Чат с DeepSeek (для генерации сценариев)
+    /// Чат с DeepSeek (для генерации сценариев и оценки ответов)
     /// </summary>
-    public async Task<string> ChatAsync(string systemPrompt, string userMessage, 
-        double temperature = 1.0, int maxTokens = 2000)
+    public async Task<string> ChatAsync(
+        string systemPrompt, 
+        string userMessage, 
+        double temperature = 1.0, 
+        int maxTokens = 2000)
     {
         var request = new
         {
