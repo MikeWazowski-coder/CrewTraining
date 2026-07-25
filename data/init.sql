@@ -211,3 +211,36 @@ SELECT
 FROM roles r 
 WHERE r.name = 'admin'
 AND NOT EXISTS (SELECT 1 FROM users WHERE email = 'admin@crewtraining.com');
+
+-- ============================================
+-- ЧАНКИ РЕЧЕВЫХ МОДУЛЕЙ (RAG)
+-- ============================================
+CREATE TABLE speech_module_chunks (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    module_id UUID REFERENCES speech_modules(id) ON DELETE CASCADE,
+    chunk_type VARCHAR(50) NOT NULL,
+    content TEXT NOT NULL,
+    content_en TEXT,
+    embedding vector(1536),
+    chunk_metadata JSONB DEFAULT '{}',
+    search_vector tsvector,
+    created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE INDEX idx_chunks_module ON speech_module_chunks(module_id);
+CREATE INDEX idx_chunks_embedding ON speech_module_chunks 
+USING ivfflat (embedding vector_cosine_ops) WITH (lists = 100);
+CREATE INDEX idx_chunks_search ON speech_module_chunks USING GIN (search_vector);
+
+-- Триггер для автообновления search_vector
+CREATE OR REPLACE FUNCTION update_chunk_search_vector()
+RETURNS TRIGGER AS $$
+BEGIN
+    NEW.search_vector = to_tsvector('russian', NEW.content);
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE TRIGGER trigger_update_chunk_search
+    BEFORE INSERT OR UPDATE ON speech_module_chunks
+    FOR EACH ROW EXECUTE FUNCTION update_chunk_search_vector();
