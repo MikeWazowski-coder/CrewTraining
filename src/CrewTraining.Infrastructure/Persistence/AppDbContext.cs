@@ -1,13 +1,12 @@
 using CrewTraining.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
+using System.Text.RegularExpressions;
 
 namespace CrewTraining.Infrastructure.Persistence;
 
 public class AppDbContext : DbContext, IAppDbContext
 {
-    public AppDbContext(DbContextOptions<AppDbContext> options) : base(options)
-    {
-    }
+    public AppDbContext(DbContextOptions<AppDbContext> options) : base(options) { }
 
     public DbSet<User> Users => Set<User>();
     public DbSet<ModuleCategory> ModuleCategories => Set<ModuleCategory>();
@@ -21,5 +20,10 @@ public class AppDbContext : DbContext, IAppDbContext
     {
         base.OnModelCreating(modelBuilder);
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);
+    }
+
+    private static string ToSnakeCase(string name)
+    {
+        return Regex.Replace(name, "([a-z0-9])([A-Z])", "$1_$2").ToLower();
     }
 }

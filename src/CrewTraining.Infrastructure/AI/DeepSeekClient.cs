@@ -15,27 +15,35 @@ public class DeepSeekClient
         _apiKey = configuration["DeepSeek:ApiKey"] 
             ?? throw new InvalidOperationException("DeepSeek API key not configured in appsettings.json");
         
-        // Устанавливаем API ключ
         _httpClient.DefaultRequestHeaders.Remove("Authorization");
         _httpClient.DefaultRequestHeaders.Add("Authorization", $"Bearer {_apiKey}");
     }
 
     /// <summary>
-    /// Создание эмбеддинга для текста
+    /// Создание эмбеддинга для текста (модель deepseek-embedding)
     /// </summary>
     public async Task<float[]> CreateEmbeddingAsync(string text)
     {
+        // Обрезаем текст до ~1000 символов для оптимальной производительности
+        var truncatedText = text.Length > 1000 ? text[..1000] : text;
+
         var request = new
         {
-            model = "deepseek-chat",
-            input = text,
-            encoding_format = "float"
+            model = "deepseek-embedding",
+            input = truncatedText
         };
 
         var response = await _httpClient.PostAsJsonAsync("/v1/embeddings", request);
-        response.EnsureSuccessStatusCode();
+        
+        if (!response.IsSuccessStatusCode)
+        {
+            var error = await response.Content.ReadAsStringAsync();
+            throw new HttpRequestException($"DeepSeek API error ({response.StatusCode}): {error}");
+        }
 
         var result = await response.Content.ReadFromJsonAsync<JsonElement>();
+        
+        // Формат ответа: { data: [{ embedding: [...] }] }
         var embedding = result.GetProperty("data")[0].GetProperty("embedding");
         
         return embedding.EnumerateArray()
@@ -65,7 +73,12 @@ public class DeepSeekClient
         };
 
         var response = await _httpClient.PostAsJsonAsync("/v1/chat/completions", request);
-        response.EnsureSuccessStatusCode();
+        
+        if (!response.IsSuccessStatusCode)
+        {
+            var error = await response.Content.ReadAsStringAsync();
+            throw new HttpRequestException($"DeepSeek API error ({response.StatusCode}): {error}");
+        }
 
         var result = await response.Content.ReadFromJsonAsync<JsonElement>();
         return result.GetProperty("choices")[0]
