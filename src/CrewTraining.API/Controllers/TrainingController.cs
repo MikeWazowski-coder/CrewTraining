@@ -5,6 +5,7 @@ using CrewTraining.Infrastructure.AI;
 using CrewTraining.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace CrewTraining.API.Controllers;
 
@@ -26,20 +27,13 @@ public class TrainingController : ControllerBase
         _dbContext = dbContext;
     }
 
-    /// <summary>
-    /// Сгенерировать тренировочный сценарий
-    /// </summary>
     [HttpPost("generate-scenario")]
     public async Task<IActionResult> GenerateScenario([FromBody] GenerateScenarioRequest request)
     {
-        // Находим релевантные речевые модули
         var relevantChunks = await _ragService.FindRelevantChunksAsync(
-            request.Topic ?? "общение с пассажирами",
-            topK: 5);
-
+            request.Topic ?? "общение с пассажирами", topK: 5);
         var speechContext = _ragService.BuildContextFromChunks(relevantChunks);
 
-        // Формируем промпт
         var systemPrompt = @"Ты - генератор тренировочных сценариев для отработки коммуникативных навыков бортпроводников.
 
 " + speechContext + @"
@@ -61,26 +55,26 @@ public class TrainingController : ControllerBase
     ""context"": {
         ""flight_phase"": ""Фаза полета"",
         ""location"": ""Место действия"",
-        ""complication"": ""Осложняющий фактор (если есть)""
+        ""complication"": ""Осложняющий фактор""
     }
 }";
 
         var userMessage = string.Format("Создай сценарий на тему: {0}. Сложность: {1}/5.",
-    request.Topic ?? "общение с пассажирами",
-    request.Difficulty ?? 3);
+            request.Topic ?? "общение с пассажирами",
+            request.Difficulty ?? 3);
 
         try
         {
             var response = await _deepSeekClient.ChatAsync(
-                systemPrompt,
-                userMessage,
-                temperature: 1.2,
-                maxTokens: 1000);
+                systemPrompt, userMessage, temperature: 1.2, maxTokens: 1000);
 
-            // Парсим JSON из ответа
-            var scenario = JsonSerializer.Deserialize<JsonElement>(response);
+            var cleanedResponse = response
+                .Replace("```json", "")
+                .Replace("```", "")
+                .Trim();
 
-            // Сохраняем сессию в БД
+            var scenario = JsonSerializer.Deserialize<JsonElement>(cleanedResponse);
+
             var session = new TrainingSession
             {
                 Id = Guid.NewGuid(),
@@ -95,7 +89,6 @@ public class TrainingController : ControllerBase
 
             _dbContext.TrainingSessions.Add(session);
 
-            // Сохраняем первое сообщение от пассажира
             var firstMessage = new SessionMessage
             {
                 Id = Guid.NewGuid(),
@@ -112,39 +105,64 @@ public class TrainingController : ControllerBase
             return Ok(new
             {
                 sessionId = session.Id,
-                scenario = scenario,
+                scenario,
                 passengerFirstPhrase = firstMessage.Content
             });
         }
         catch (Exception ex)
         {
-            return StatusCode(500, $"Ошибка при генерации сценария: {ex.Message}");
+            return StatusCode(500, new
+            {
+                error = ex.GetType().Name,
+                message = ex.Message,
+                innerError = ex.InnerException?.Message
+            });
         }
     }
 
-    /// <summary>
-    /// Отправить ответ и получить оценку от AI
-    /// </summary>
     [HttpPost("submit-response")]
     public async Task<IActionResult> SubmitResponse([FromBody] SubmitResponseRequest request)
     {
-        var session = await _dbContext.TrainingSessions
-            .Include(s => s.Messages)
-            .FirstOrDefaultAsync(s => s.Id == request.SessionId);
+        var connection = _dbContext.Database.GetDbConnection();
+        await connection.OpenAsync();
 
-        if (session == null)
-            return NotFound("Сессия не найдена");
+        Guid sessionId;
+        string generatedSituation;
+        int currentStep;
 
-        // Ищем релевантные модули для оценки
+        await using (var cmd = connection.CreateCommand())
+        {
+            cmd.CommandText = "SELECT id, generated_situation, current_step FROM training_sessions WHERE id = @id";
+            cmd.Parameters.Add(new NpgsqlParameter("@id", request.SessionId));
+
+            await using var reader = await cmd.ExecuteReaderAsync();
+            if (await reader.ReadAsync())
+            {
+                sessionId = reader.GetGuid(0);
+                generatedSituation = reader.GetString(1);
+                currentStep = reader.GetInt32(2);
+            }
+            else
+            {
+                await connection.CloseAsync();
+                return NotFound("Сессия не найдена");
+            }
+        }
+
+        await connection.CloseAsync();
+
+        var messages = await _dbContext.SessionMessages
+            .Where(m => m.SessionId == request.SessionId)
+            .OrderBy(m => m.StepNumber)
+            .ToListAsync();
+
         var relevantChunks = await _ragService.FindRelevantChunksAsync(
-            request.UserResponse,
-            topK: 3);
+            request.UserResponse, topK: 3);
         var speechContext = _ragService.BuildContextFromChunks(relevantChunks);
 
-        // Формируем промпт для оценки
-        var systemPrompt = $@"Ты - эксперт по оценке коммуникативных навыков бортпроводников.
+        var systemPrompt = @"Ты - эксперт по оценке коммуникативных навыков бортпроводников.
 
-{speechContext}
+" + speechContext + @"
 
 Оцени ответ сотрудника по критериям:
 1. Эмпатия (1-10)
@@ -152,76 +170,67 @@ public class TrainingController : ControllerBase
 3. Соответствие стандартам компании (1-10)
 4. Ясность коммуникации (1-10)
 
-Также укажи:
-- Сильные стороны ответа
-- Что можно улучшить
-- Какие фразы из речевых модулей были использованы
-
-Формат ответа (JSON):
-{{
+Формат ответа строго JSON:
+{
     ""total_score"": 85,
-    ""criteria"": {{
+    ""criteria"": {
         ""empathy"": 8,
         ""problem_solving"": 9,
         ""compliance"": 9,
         ""clarity"": 8
-    }},
-    ""strengths"": [""проявлена эмпатия"", ""предложено решение""],
+    },
+    ""strengths"": [""проявлена эмпатия""],
     ""improvements"": [""можно было быстрее отреагировать""],
-    ""matching_phrases"": [""использована фраза из модуля №...""],
-    ""next_passenger_phrase"": ""Ответ пассажира на реплику сотрудника""
-}}";
+    ""next_passenger_phrase"": ""Ответ пассажира""
+}";
 
-        var userMessage = $@"Ситуация: {session.GeneratedSituation}
-История диалога: {JsonSerializer.Serialize(session.Messages.Select(m => new { m.Role, m.Content }))}
-Ответ сотрудника: {request.UserResponse}
-
-Оцени ответ и продолжи диалог.";
+        var userMessage = "Ситуация: " + generatedSituation + "\n" +
+            "Диалог: " + JsonSerializer.Serialize(messages.Select(m => new { role = m.Role.ToString(), content = m.Content })) + "\n" +
+            "Ответ сотрудника: " + request.UserResponse + "\n\n" +
+            "Оцени ответ и продолжи диалог.";
 
         try
         {
             var response = await _deepSeekClient.ChatAsync(
-                systemPrompt,
-                userMessage,
-                temperature: 0.7,
-                maxTokens: 800);
+                systemPrompt, userMessage, temperature: 0.7, maxTokens: 800);
 
-            var evaluation = JsonSerializer.Deserialize<JsonElement>(response);
+            var cleanedResponse = response
+                .Replace("```json", "")
+                .Replace("```", "")
+                .Trim();
 
-            // Сохраняем ответ пользователя
+            var evaluation = JsonSerializer.Deserialize<JsonElement>(cleanedResponse);
+
             var userMessageEntity = new SessionMessage
             {
                 Id = Guid.NewGuid(),
-                SessionId = session.Id,
+                SessionId = sessionId,
                 Role = MessageRole.UserCrew,
                 Content = request.UserResponse,
-                StepNumber = session.CurrentStep,
-                AiAnalysis = response,
+                StepNumber = currentStep,
+                AiAnalysis = cleanedResponse,
                 ResponseTimeMs = request.ResponseTimeMs,
                 CreatedAt = DateTime.UtcNow
             };
-
             _dbContext.SessionMessages.Add(userMessageEntity);
 
-            // Сохраняем ответ пассажира
-            var nextPhrase = evaluation.GetProperty("next_passenger_phrase").GetString();
+            var nextPhrase = evaluation.TryGetProperty("next_passenger_phrase", out var phraseProp)
+                ? phraseProp.GetString()
+                : null;
+
             if (!string.IsNullOrEmpty(nextPhrase))
             {
                 var passengerMessage = new SessionMessage
                 {
                     Id = Guid.NewGuid(),
-                    SessionId = session.Id,
+                    SessionId = sessionId,
                     Role = MessageRole.AiPassenger,
                     Content = nextPhrase,
-                    StepNumber = session.CurrentStep + 1,
+                    StepNumber = currentStep + 1,
                     CreatedAt = DateTime.UtcNow
                 };
                 _dbContext.SessionMessages.Add(passengerMessage);
             }
-
-            // Обновляем сессию
-            session.CurrentStep++;
-            session.UpdatedAt = DateTime.UtcNow;
 
             await _dbContext.SaveChangesAsync();
 
@@ -229,34 +238,35 @@ public class TrainingController : ControllerBase
             {
                 evaluation,
                 nextPassengerPhrase = nextPhrase,
-                currentStep = session.CurrentStep
+                currentStep = currentStep + 1
             });
         }
         catch (Exception ex)
         {
-            return StatusCode(500, $"Ошибка при оценке ответа: {ex.Message}");
+            return StatusCode(500, new
+            {
+                error = ex.GetType().Name,
+                message = ex.Message,
+                innerError = ex.InnerException?.Message
+            });
         }
     }
 
-    /// <summary>
-    /// Завершить тренировочную сессию
-    /// </summary>
     [HttpPost("{sessionId}/complete")]
     public async Task<IActionResult> CompleteSession(Guid sessionId)
     {
         var session = await _dbContext.TrainingSessions
-            .Include(s => s.Messages)
             .FirstOrDefaultAsync(s => s.Id == sessionId);
 
         if (session == null)
             return NotFound("Сессия не найдена");
 
-        // Подсчитываем итоговый балл
-        var evaluations = session.Messages
-            .Where(m => m.AiAnalysis != null)
-            .Select(m => JsonSerializer.Deserialize<JsonElement>(m.AiAnalysis!));
+        var evaluations = await _dbContext.SessionMessages
+            .Where(m => m.SessionId == sessionId && m.AiAnalysis != null)
+            .ToListAsync();
 
         var scores = evaluations
+            .Select(m => JsonSerializer.Deserialize<JsonElement>(m.AiAnalysis!))
             .Where(e => e.TryGetProperty("total_score", out _))
             .Select(e => e.GetProperty("total_score").GetInt32())
             .ToList();
@@ -279,7 +289,6 @@ public class TrainingController : ControllerBase
     }
 }
 
-// Request DTOs
 public class GenerateScenarioRequest
 {
     public Guid UserId { get; set; }

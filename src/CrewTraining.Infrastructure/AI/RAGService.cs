@@ -1,29 +1,22 @@
-using Microsoft.EntityFrameworkCore;
 using CrewTraining.Infrastructure.Persistence;
-using Pgvector;
+using Microsoft.EntityFrameworkCore;
 
 namespace CrewTraining.Infrastructure.AI;
 
 public class RAGService
 {
-    private readonly DeepSeekClient _deepSeekClient;
     private readonly AppDbContext _dbContext;
 
-    public RAGService(DeepSeekClient deepSeekClient, AppDbContext dbContext)
+    public RAGService(AppDbContext dbContext)
     {
-        _deepSeekClient = deepSeekClient;
         _dbContext = dbContext;
     }
 
     /// <summary>
-    /// Находит релевантные речевые модули по запросу
+    /// Находит релевантные речевые модули через полнотекстовый поиск
     /// </summary>
     public async Task<List<RelevantChunk>> FindRelevantChunksAsync(string query, int topK = 5)
     {
-        // Создаем эмбеддинг запроса
-        var queryEmbedding = await _deepSeekClient.CreateEmbeddingAsync(query);
-
-        // Поиск через pgvector (косинусное сходство)
         var chunks = await _dbContext.Database
             .SqlQueryRaw<RelevantChunk>(@"
                 SELECT 
@@ -31,25 +24,23 @@ public class RAGService
                     smc.content,
                     smc.content_en AS ContentEn,
                     sm.title AS ModuleTitle,
-                    1 - (smc.embedding <=> @queryEmbedding::vector) AS similarity
+                    ts_rank(smc.search_vector, plainto_tsquery('russian', {0})) AS similarity
                 FROM speech_module_chunks smc
                 JOIN speech_modules sm ON smc.module_id = sm.id
-                WHERE smc.embedding IS NOT NULL
-                ORDER BY smc.embedding <=> @queryEmbedding::vector
-                LIMIT @topK",
-                new Npgsql.NpgsqlParameter("@queryEmbedding", 
-                    new Vector(queryEmbedding)),
-                new Npgsql.NpgsqlParameter("@topK", topK))
+                WHERE smc.search_vector @@ plainto_tsquery('russian', {0})
+                ORDER BY similarity DESC
+                LIMIT {1}",
+                query, topK)
             .ToListAsync();
 
         return chunks;
     }
 
-    /// <summary>
-    /// Формирует контекст для отправки в DeepSeek
-    /// </summary>
     public string BuildContextFromChunks(List<RelevantChunk> chunks)
     {
+        if (chunks.Count == 0)
+            return string.Empty;
+
         var context = "РЕЛЕВАНТНЫЕ РЕЧЕВЫЕ МОДУЛИ КОМПАНИИ:\n\n";
         
         foreach (var chunk in chunks)
