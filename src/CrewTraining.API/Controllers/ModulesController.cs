@@ -177,4 +177,29 @@ public class ModulesController : ControllerBase
 
         return Ok(module);
     }
+
+    [HttpPost("generate-embeddings")]
+    public async Task<IActionResult> GenerateEmbeddings()
+    {
+        var existingChunkModuleIds = await _dbContext.Database
+            .SqlQueryRaw<Guid>("SELECT DISTINCT module_id FROM speech_module_chunks")
+            .ToListAsync();
+
+        var modules = await _dbContext.SpeechModules
+            .Where(m => !existingChunkModuleIds.Contains(m.Id))
+            .Take(10)
+            .ToListAsync();
+
+        var count = 0;
+        foreach (var module in modules)
+        {
+            await _embeddingService.CreateChunkAsync(
+                module.Id,
+                module.SituationDescription,
+                chunkType: "title");
+            count++;
+        }
+
+        return Ok(new { created = count });
+    }
 }

@@ -79,7 +79,7 @@ public class TrainingController : ControllerBase
             {
                 Id = Guid.NewGuid(),
                 UserId = request.UserId,
-                GeneratedSituation = response,
+                GeneratedSituation = cleanedResponse,
                 Status = SessionStatus.Active,
                 CurrentStep = 1,
                 TotalSteps = 5,
