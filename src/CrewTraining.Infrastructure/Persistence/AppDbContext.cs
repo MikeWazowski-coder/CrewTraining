@@ -15,6 +15,9 @@ public class AppDbContext : DbContext, IAppDbContext
     public DbSet<TrainingSession> TrainingSessions => Set<TrainingSession>();
     public DbSet<SessionMessage> SessionMessages => Set<SessionMessage>();
     public DbSet<AiInteraction> AiInteractions => Set<AiInteraction>();
+    public DbSet<Department> Departments => Set<Department>();
+    public DbSet<DepartmentType> DepartmentTypes => Set<DepartmentType>();
+    public DbSet<TrainingRule> TrainingRules => Set<TrainingRule>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

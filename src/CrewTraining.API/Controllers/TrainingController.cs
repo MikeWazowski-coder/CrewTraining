@@ -27,14 +27,56 @@ public class TrainingController : ControllerBase
         _dbContext = dbContext;
     }
 
+    private async Task<string> GetRulesContext()
+    {
+        var rules = await _dbContext.TrainingRules
+            .Where(r => r.IsActive)
+            .OrderByDescending(r => r.Priority)
+            .ToListAsync();
+
+        if (rules.Count == 0) return string.Empty;
+
+        return @"
+
+ПРАВИЛА АВИАКОМПАНИИ (необходимо строго соблюдать при генерации и оценке):
+
+" + string.Join("\n", rules.Select(r => r.Content)) + @"
+
+КЛЮЧЕВЫЕ ПРАВИЛА ДЛЯ ПРОВЕРКИ:
+1. Места Space+ (включая места у аварийного выхода) предоставляются ТОЛЬКО:
+   - Участникам Аэрофлот Бонус уровней Gold, Platinum, Infinite Pro, Infinite.
+   - Пассажирам, оформившим услугу Space+ на регистрации.
+2. Обычный пассажир НЕ МОЖЕТ занять место Space+ у аварийного выхода.
+3. На кресло у аварийного люка НЕЛЬЗЯ сажать: лиц младше 18 лет, не говорящих на русском ИЛИ английском.
+4. В ряду аварийного выхода НЕЛЬЗЯ размещать: детей до 12 лет, младенцев, беременных, пассажиров с животными, с ограничениями здоровья, с удлинительным ремнем.
+5. Повышение класса обслуживания на борту НЕ допускается (кроме исключений по здоровью).
+6. Пересадка возможна только после окончания посадки или после взлета.
+7. При самовольном занятии Space+ - устное предупреждение, доложить СБ.
+8. Обмен местами между пассажирами разных классов - однократно, услуги по новому классу.
+9. Пассажир с гипсом/ортезом может быть пересажен в бизнес-класс при наличии мест.
+10. Ребенок до 12 лет должен сидеть с сопровождающим в одном блоке, или рядом через проход.
+";
+    }
+
+    private static string CleanJson(string response)
+    {
+        return response
+            .Replace("```json", "")
+            .Replace("```", "")
+            .Trim();
+    }
+
     [HttpPost("generate-scenario")]
     public async Task<IActionResult> GenerateScenario([FromBody] GenerateScenarioRequest request)
     {
         var relevantChunks = await _ragService.FindRelevantChunksAsync(
             request.Topic ?? "общение с пассажирами", topK: 5);
         var speechContext = _ragService.BuildContextFromChunks(relevantChunks);
+        var rulesContext = await GetRulesContext();
 
         var systemPrompt = @"Ты - генератор тренировочных сценариев для отработки коммуникативных навыков бортпроводников.
+
+" + rulesContext + @"
 
 " + speechContext + @"
 
@@ -43,6 +85,8 @@ public class TrainingController : ControllerBase
 2. Используй стиль общения из речевых модулей компании
 3. Ситуация должна быть реалистичной
 4. Укажи настроение пассажира и контекст
+5. УЧТИ ПРАВИЛА АВИАКОМПАНИИ при создании ситуации
+6. В context.complication укажи какие правила применимы к ситуации
 
 Формат ответа (JSON):
 {
@@ -55,7 +99,7 @@ public class TrainingController : ControllerBase
     ""context"": {
         ""flight_phase"": ""Фаза полета"",
         ""location"": ""Место действия"",
-        ""complication"": ""Осложняющий фактор""
+        ""complication"": ""Осложняющий фактор и применимые правила""
     }
 }";
 
@@ -68,11 +112,7 @@ public class TrainingController : ControllerBase
             var response = await _deepSeekClient.ChatAsync(
                 systemPrompt, userMessage, temperature: 1.2, maxTokens: 1000);
 
-            var cleanedResponse = response
-                .Replace("```json", "")
-                .Replace("```", "")
-                .Trim();
-
+            var cleanedResponse = CleanJson(response);
             var scenario = JsonSerializer.Deserialize<JsonElement>(cleanedResponse);
 
             var session = new TrainingSession
@@ -159,16 +199,34 @@ public class TrainingController : ControllerBase
         var relevantChunks = await _ragService.FindRelevantChunksAsync(
             request.UserResponse, topK: 3);
         var speechContext = _ragService.BuildContextFromChunks(relevantChunks);
+        var rulesContext = await GetRulesContext();
 
         var systemPrompt = @"Ты - эксперт по оценке коммуникативных навыков бортпроводников.
 
+" + rulesContext + @"
+
 " + speechContext + @"
+
+СТРОГАЯ ПРОВЕРКА ПО ПРАВИЛАМ:
+- Места Space+ (включая аварийный выход) — ТОЛЬКО для участников Аэрофлот Бонус Gold/Platinum/Infinite.
+- Обычный пассажир НЕ ИМЕЕТ ПРАВА на Space+ у аварийного выхода, даже если говорит по-английски и 18+.
+- Если пассажир НЕ участник бонусной программы — ОТКАЗ в пересадке на Space+.
+- На кресло у люка также требуются: 18+ лет, владение русским ИЛИ английским.
+- В ряду аварийного выхода НЕЛЬЗЯ: дети до 12, младенцы, беременные, животные, ограничения здоровья.
+- Повышение класса обслуживания на борту НЕ допускается (кроме медицинских исключений).
+- Пересадка ТОЛЬКО после посадки или после взлета.
 
 Оцени ответ сотрудника по критериям:
 1. Эмпатия (1-10)
 2. Решение проблемы (1-10)  
 3. Соответствие стандартам компании (1-10)
-4. Ясность коммуникации (1-10)
+4. Соответствие ПРАВИЛАМ АВИАКОМПАНИИ (1-10) - самый важный критерий
+5. Ясность коммуникации (1-10)
+
+Также укажи:
+- Нарушил ли сотрудник какие-либо правила авиакомпании
+- Сильные стороны ответа
+- Что можно улучшить
 
 Формат ответа строго JSON:
 {
@@ -177,8 +235,10 @@ public class TrainingController : ControllerBase
         ""empathy"": 8,
         ""problem_solving"": 9,
         ""compliance"": 9,
+        ""rules_compliance"": 10,
         ""clarity"": 8
     },
+    ""rules_violated"": [],
     ""strengths"": [""проявлена эмпатия""],
     ""improvements"": [""можно было быстрее отреагировать""],
     ""next_passenger_phrase"": ""Ответ пассажира""
@@ -187,18 +247,14 @@ public class TrainingController : ControllerBase
         var userMessage = "Ситуация: " + generatedSituation + "\n" +
             "Диалог: " + JsonSerializer.Serialize(messages.Select(m => new { role = m.Role.ToString(), content = m.Content })) + "\n" +
             "Ответ сотрудника: " + request.UserResponse + "\n\n" +
-            "Оцени ответ и продолжи диалог.";
+            "Оцени ответ (строго проверь соответствие правилам авиакомпании) и продолжи диалог.";
 
         try
         {
             var response = await _deepSeekClient.ChatAsync(
                 systemPrompt, userMessage, temperature: 0.7, maxTokens: 800);
 
-            var cleanedResponse = response
-                .Replace("```json", "")
-                .Replace("```", "")
-                .Trim();
-
+            var cleanedResponse = CleanJson(response);
             var evaluation = JsonSerializer.Deserialize<JsonElement>(cleanedResponse);
 
             var userMessageEntity = new SessionMessage
