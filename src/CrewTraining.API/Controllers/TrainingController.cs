@@ -27,20 +27,16 @@ public class TrainingController : ControllerBase
         _dbContext = dbContext;
     }
 
-    private async Task<string> GetRulesContext()
+    private async Task<string> GetRulesContext(string topic)
     {
-        var rules = await _dbContext.TrainingRules
-            .Where(r => r.IsActive)
-            .OrderByDescending(r => r.Priority)
-            .ToListAsync();
-
+        var rules = await _ragService.FindRelevantRulesAsync(topic, topK: 5);
         if (rules.Count == 0) return string.Empty;
 
         return @"
 
 ПРАВИЛА АВИАКОМПАНИИ (необходимо строго соблюдать при генерации и оценке):
 
-" + string.Join("\n", rules.Select(r => r.Content)) + @"
+" + _ragService.BuildRulesContext(rules) + @"
 
 КЛЮЧЕВЫЕ ПРАВИЛА ДЛЯ ПРОВЕРКИ:
 1. Места Space+ (включая места у аварийного выхода) предоставляются ТОЛЬКО:
@@ -70,9 +66,9 @@ public class TrainingController : ControllerBase
     public async Task<IActionResult> GenerateScenario([FromBody] GenerateScenarioRequest request)
     {
         var relevantChunks = await _ragService.FindRelevantChunksAsync(
-            request.Topic ?? "общение с пассажирами", topK: 5);
+            request.Topic ?? "общение с пассажирами", topK: 10);
         var speechContext = _ragService.BuildContextFromChunks(relevantChunks);
-        var rulesContext = await GetRulesContext();
+        var rulesContext = await GetRulesContext(request.Topic ?? "общие правила");
 
         var systemPrompt = @"Ты - генератор тренировочных сценариев для отработки коммуникативных навыков бортпроводников.
 
@@ -197,9 +193,9 @@ public class TrainingController : ControllerBase
             .ToListAsync();
 
         var relevantChunks = await _ragService.FindRelevantChunksAsync(
-            request.UserResponse, topK: 3);
+            request.UserResponse, topK: 10);
         var speechContext = _ragService.BuildContextFromChunks(relevantChunks);
-        var rulesContext = await GetRulesContext();
+        var rulesContext = await GetRulesContext(generatedSituation);
 
         var systemPrompt = @"Ты - эксперт по оценке коммуникативных навыков бортпроводников.
 
