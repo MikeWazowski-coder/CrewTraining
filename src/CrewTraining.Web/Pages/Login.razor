@@ -1,0 +1,80 @@
+@page "/login"
+@using System.Net.Http.Json
+@using System.Text.Json
+@inject HttpClient Http
+@inject NavigationManager Navigation
+
+<div class="container mt-5">
+    <div class="row justify-content-center">
+        <div class="col-md-4">
+            <div class="card shadow">
+                <div class="card-body">
+                    <h3 class="text-center mb-2">CrewTraining</h3>
+                    <p class="text-center text-muted mb-4">Тренировка бортпроводников</p>
+
+                    @if (!string.IsNullOrEmpty(errorMessage))
+                    {
+                        <div class="alert alert-danger">@errorMessage</div>
+                    }
+
+                    <div class="mb-3">
+                        <label class="form-label">Логин</label>
+                        <input type="text" class="form-control" @bind="login" placeholder="Введите логин" />
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label">Пароль</label>
+                        <input type="password" class="form-control" @bind="password" placeholder="••••••••" />
+                    </div>
+
+                    <button class="btn btn-primary w-100" @onclick="LoginAsync" disabled="@isLoading">
+                        @if (isLoading)
+                        {
+                            <span class="spinner-border spinner-border-sm me-2"></span>
+                        }
+                        Войти
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    private string login = "";
+    private string password = "";
+    private string? errorMessage;
+    private bool isLoading;
+
+    private async Task LoginAsync()
+    {
+        errorMessage = null;
+        isLoading = true;
+
+        try
+        {
+            var response = await Http.PostAsJsonAsync("http://localhost:5092/api/auth/login", new
+            {
+                Login = login,
+                Password = password
+            });
+
+            if (response.IsSuccessStatusCode)
+            {
+                Navigation.NavigateTo("/training");
+            }
+            else
+            {
+                errorMessage = "Неверный логин или пароль";
+            }
+        }
+        catch (Exception)
+        {
+            errorMessage = "Ошибка подключения к серверу";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+}

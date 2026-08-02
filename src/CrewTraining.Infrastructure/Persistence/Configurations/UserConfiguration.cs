@@ -14,6 +14,8 @@ public class UserConfiguration : IEntityTypeConfiguration<User>
         builder.Property(u => u.Id).HasColumnName("id").ValueGeneratedOnAdd();
         builder.Property(u => u.Email).HasColumnName("email").IsRequired().HasMaxLength(255);
         builder.HasIndex(u => u.Email).IsUnique();
+        builder.Property(u => u.Login).HasColumnName("login").HasMaxLength(100);
+        builder.HasIndex(u => u.Login).IsUnique();
         builder.Property(u => u.PasswordHash).HasColumnName("password_hash").IsRequired().HasMaxLength(255);
         builder.Property(u => u.FirstName).HasColumnName("first_name").IsRequired().HasMaxLength(100);
         builder.Property(u => u.LastName).HasColumnName("last_name").IsRequired().HasMaxLength(100);
@@ -28,6 +30,7 @@ public class UserConfiguration : IEntityTypeConfiguration<User>
         builder.Property(u => u.Metadata).HasColumnName("metadata").HasColumnType("jsonb");
         builder.Property(u => u.CreatedAt).HasColumnName("created_at");
         builder.Property(u => u.UpdatedAt).HasColumnName("updated_at");
+        
 
         builder.HasOne(u => u.Department)
             .WithMany(d => d.Users)
