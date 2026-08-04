@@ -1,59 +1,65 @@
 @page "/login"
+@layout LoginLayout
 @using System.Net.Http.Json
-@using System.Text.Json
 @inject HttpClient Http
 @inject NavigationManager Navigation
 
-<div class="container mt-5">
-    <div class="row justify-content-center">
-        <div class="col-md-4">
-            <div class="card shadow">
-                <div class="card-body">
-                    <h3 class="text-center mb-2">CrewTraining</h3>
-                    <p class="text-center text-muted mb-4">Тренировка бортпроводников</p>
+<div class="login-page">
+    <div class="login-card">
+        <img src="logo.jpeg" alt="Аэрофлот" class="logo" />
+        <h3>Тренировка бортпроводников</h3>
 
-                    @if (!string.IsNullOrEmpty(errorMessage))
-                    {
-                        <div class="alert alert-danger">@errorMessage</div>
-                    }
-
-                    <div class="mb-3">
-                        <label class="form-label">Логин</label>
-                        <input type="text" class="form-control" @bind="login" placeholder="Введите логин" />
-                    </div>
-
-                    <div class="mb-3">
-                        <label class="form-label">Пароль</label>
-                        <input type="password" class="form-control" @bind="password" placeholder="••••••••" />
-                    </div>
-
-                    <button class="btn btn-primary w-100" @onclick="LoginAsync" disabled="@isLoading">
-                        @if (isLoading)
-                        {
-                            <span class="spinner-border spinner-border-sm me-2"></span>
-                        }
-                        Войти
-                    </button>
-                </div>
+        @if (errorType == "server")
+        {
+            <div class="alert alert-warning">
+                Сервер недоступен. Проверьте подключение и повторите попытку.
             </div>
+        }
+        else if (errorType == "credentials")
+        {
+            <div class="alert alert-danger">
+                Неверный логин или пароль. Проверьте данные и попробуйте снова.
+            </div>
+        }
+
+        <div class="mb-3">
+            <label class="form-label">Логин</label>
+            <input type="text" class="form-control" @bind="login" placeholder="Введите логин" />
         </div>
+
+        <div class="mb-3">
+            <label class="form-label">Пароль</label>
+            <input type="password" class="form-control" @bind="password" placeholder="••••••••" />
+        </div>
+
+        <button class="btn btn-primary w-100" @onclick="LoginAsync" disabled="@isLoading">
+            @if (isLoading)
+            {
+                <span class="spinner-border spinner-border-sm me-2"></span>
+                <span>Вход...</span>
+            }
+            else
+            {
+                <span>Войти в систему</span>
+            }
+        </button>
     </div>
 </div>
 
 @code {
     private string login = "";
     private string password = "";
-    private string? errorMessage;
+    private string? errorType;
     private bool isLoading;
 
     private async Task LoginAsync()
     {
-        errorMessage = null;
+        errorType = null;
         isLoading = true;
 
         try
         {
-            var response = await Http.PostAsJsonAsync("http://localhost:5092/api/auth/login", new
+            var response = await Http.PostAsJsonAsync("https://localhost:7238/api/auth/login", new
             {
                 Login = login,
                 Password = password
@@ -63,14 +69,22 @@
             {
                 Navigation.NavigateTo("/training");
             }
+            else if (response.StatusCode == System.Net.HttpStatusCode.Unauthorized)
+            {
+                errorType = "credentials";
+            }
             else
             {
-                errorMessage = "Неверный логин или пароль";
+                errorType = "server";
             }
+        }
+        catch (HttpRequestException)
+        {
+            errorType = "server";
         }
         catch (Exception)
         {
-            errorMessage = "Ошибка подключения к серверу";
+            errorType = "server";
         }
         finally
         {
