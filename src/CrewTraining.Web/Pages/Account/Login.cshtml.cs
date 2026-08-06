@@ -21,7 +21,6 @@ public class LoginModel : PageModel
             return Page();
         }
 
-        // Вызов API для авторизации
         using var client = new HttpClient();
         var response = await client.PostAsJsonAsync("https://localhost:7238/api/auth/login", new
         {
@@ -31,6 +30,10 @@ public class LoginModel : PageModel
 
         if (response.IsSuccessStatusCode)
         {
+            // Сохраняем сессию на 1 час
+            HttpContext.Session.SetString("UserLogin", Login);
+            HttpContext.Session.SetString("LoginTime", DateTime.UtcNow.ToString());
+            
             return RedirectToPage("/Training");
         }
 

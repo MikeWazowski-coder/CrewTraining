@@ -8,7 +8,7 @@
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
 </head>
 <body>
-    @if (Context.Request.Path == "/" || Context.Request.Path == "/Index")
+    @if (Context.Request.Path == "/" || Context.Request.Path == "/Index" || Context.Request.Path == "/login")
     {
         @RenderBody()
     }
@@ -35,5 +35,6 @@
     }
     <script src="~/lib/jquery/dist/jquery.min.js"></script>
     <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+    @await RenderSectionAsync("Scripts", required: false)
 </body>
 </html>

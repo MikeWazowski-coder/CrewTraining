@@ -10,21 +10,19 @@ builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 
-// Настройка CORS (для Blazor WebAssembly)
+// Настройка CORS
 builder.Services.AddCors(options =>
 {
-    options.AddPolicy("AllowBlazor", policy =>
+    options.AddPolicy("AllowWeb", policy =>
     {
-        policy.WithOrigins("https://localhost:7085", "http://localhost:5271")
+        policy.WithOrigins("https://localhost:7213", "https://localhost:7085", "http://localhost:5271")
               .AllowAnyHeader()
               .AllowAnyMethod();
     });
 });
 
-
 var app = builder.Build();
 
-// Настройка middleware
 if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();
@@ -32,7 +30,7 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseHttpsRedirection();
-app.UseCors("AllowBlazor");
+app.UseCors("AllowWeb");
 app.UseAuthorization();
 app.MapControllers();
 
