@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@ViewData["Title"] — CrewTraining</title>
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+</head>
+<body>
+    @if (Context.Request.Path == "/" || Context.Request.Path == "/Index")
+    {
+        @RenderBody()
+    }
+    else
+    {
+        <header class="app-header">
+            <img src="~/logo.jpeg" alt="Аэрофлот" class="logo" />
+            <form method="post" asp-page="/Account/Logout">
+                <button type="submit" class="btn btn-outline-primary btn-sm">Выход</button>
+            </form>
+        </header>
+        <div style="display: flex;">
+            <div class="sidebar">
+                <nav class="flex-column">
+                    <a href="/Training" class="nav-link @(Context.Request.Path.StartsWithSegments("/Training") ? "active" : "")">Тренировка</a>
+                    <a href="/History" class="nav-link @(Context.Request.Path.StartsWithSegments("/History") ? "active" : "")">История</a>
+                    <a href="/Profile" class="nav-link @(Context.Request.Path.StartsWithSegments("/Profile") ? "active" : "")">Профиль</a>
+                </nav>
+            </div>
+            <main class="main-content">
+                @RenderBody()
+            </main>
+        </div>
+    }
+    <script src="~/lib/jquery/dist/jquery.min.js"></script>
+    <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>

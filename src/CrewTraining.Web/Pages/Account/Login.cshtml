@@ -1,0 +1,41 @@
+@page "/login"
+@model CrewTraining.Web.Pages.Account.LoginModel
+@{
+    Layout = null;
+    ViewData["Title"] = "Вход";
+}
+
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8" />
+    <title>@ViewData["Title"] — CrewTraining</title>
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+</head>
+<body>
+    <div class="login-page">
+        <div class="login-card">
+            <img src="~/logo.jpeg" alt="Аэрофлот" class="logo" />
+            <h3>Тренировка бортпроводников</h3>
+
+            @if (!string.IsNullOrEmpty(Model.ErrorMessage))
+            {
+                <div class="alert alert-danger">@Model.ErrorMessage</div>
+            }
+
+            <form method="post">
+                <div class="mb-3">
+                    <label class="form-label">Логин</label>
+                    <input type="text" class="form-control" asp-for="Login" placeholder="Введите логин" />
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">Пароль</label>
+                    <input type="password" class="form-control" asp-for="Password" placeholder="••••••••" />
+                </div>
+                <button type="submit" class="btn btn-primary w-100">Войти в систему</button>
+            </form>
+        </div>
+    </div>
+</body>
+</html>

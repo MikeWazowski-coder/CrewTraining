@@ -1,0 +1,110 @@
+@page "/training"
+@model CrewTraining.Web.Pages.TrainingModel
+@{
+    ViewData["Title"] = "Тренировка";
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h3>Тренировка</h3>
+    <div>
+        <button class="btn btn-outline-primary me-2" id="btnNewSession">Новый сценарий</button>
+        <button class="btn btn-danger" id="btnComplete" disabled>Завершить</button>
+    </div>
+</div>
+
+@if (Model.IsGenerating)
+{
+    <div class="card mb-3">
+        <div class="card-body text-center py-5">
+            <div class="spinner-border mb-3" role="status" style="color: var(--aeroflot-orange); width: 48px; height: 48px;"></div>
+            <h4>Подождите, идет генерация сценария...</h4>
+        </div>
+    </div>
+}
+
+@if (Model.ShowNewSessionForm)
+{
+    <div class="card mb-3">
+        <div class="card-body">
+            <h5 class="card-title" style="color: var(--aeroflot-blue);">Новый сценарий</h5>
+            <form method="post" asp-page-handler="Generate">
+                <div class="mb-3">
+                    <label class="form-label">Тема ситуации</label>
+                    <input type="text" class="form-control form-control-lg" name="Topic" placeholder="Например: пассажир недоволен местом" />
+                </div>
+                <div class="row">
+                    <div class="col-md-6 mb-3">
+                        <label class="form-label">Сложность</label>
+                        <select class="form-select" name="Difficulty">
+                            <option value="1">1 — Очень легко</option>
+                            <option value="2">2 — Легко</option>
+                            <option value="3" selected>3 — Средне</option>
+                            <option value="4">4 — Сложно</option>
+                            <option value="5">5 — Очень сложно</option>
+                        </select>
+                    </div>
+                    <div class="col-md-6 mb-3 d-flex align-items-end">
+                        <button type="submit" class="btn btn-primary w-100">Сгенерировать</button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+}
+
+@if (Model.SessionId != null)
+{
+    <div class="chat-container">
+        <div class="chat-messages">
+            @foreach (var msg in Model.Messages)
+            {
+                @switch (msg.Role)
+                {
+                    case "passenger":
+                        <div class="message passenger">
+                            <div class="message-role">👤 Пассажир</div>
+                            <div class="message-text">@msg.Content</div>
+                        </div>
+                        break;
+                    case "crew":
+                        <div class="message crew">
+                            <div class="message-role">👨‍✈️ Вы</div>
+                            <div class="message-text">@msg.Content</div>
+                        </div>
+                        break;
+                    case "evaluation":
+                        <div class="message evaluation">
+                            <div class="message-role">🤖 Оценка AI</div>
+                            <div class="message-text">
+                                <strong>Общий балл: @msg.Score/100</strong><br />
+                                <small>Эмпатия: @msg.Empathy | Решение: @msg.ProblemSolving | Правила: @msg.RulesCompliance | Ясность: @msg.Clarity</small><br />
+                                @if (msg.Violations?.Any() == true)
+                                {
+                                    <span class="text-danger">⚠ Нарушения: @string.Join(", ", msg.Violations)</span>
+                                }
+                            </div>
+                        </div>
+                        break;
+                }
+            }
+
+            @if (Model.IsThinking)
+            {
+                <div class="message passenger" style="background: #FFF5EB; border-left: 4px solid var(--aeroflot-orange); margin-right: auto; font-size: 14px; color: #999;">
+                    AI анализирует ваш ответ...
+                    <span style="display: inline-block; animation: blink 1.4s infinite;">...</span>
+                </div>
+            }
+        </div>
+
+        <div class="chat-input">
+            <form method="post" asp-page-handler="Submit">
+                <input type="hidden" name="SessionId" value="@Model.SessionId" />
+                <div class="input-group">
+                    <input type="text" class="form-control form-control-lg" name="UserResponse" placeholder="Введите ваш ответ пассажиру..." />
+                    <button type="submit" class="btn btn-primary">Отправить</button>
+                </div>
+            </form>
+        </div>
+    </div>
+}

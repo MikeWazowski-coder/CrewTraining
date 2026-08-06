@@ -1,0 +1,150 @@
+:root {
+    --aeroflot-blue: #0033A0;
+    --aeroflot-orange: #FF6B00;
+    --aeroflot-light: #FFF5EB;
+    --white: #FFFFFF;
+    --black: #1A1A1A;
+    --gray: #6C757D;
+    --border: #E5E5E5;
+    --error-bg: #FFF0F0;
+    --error-border: #FF4444;
+    --error-text: #CC0000;
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+    background: #F5F5F5;
+    font-family: 'Segoe UI', -apple-system, sans-serif;
+    color: var(--black);
+    font-size: 16px;
+}
+
+/* Шапка */
+.app-header {
+    background: var(--white);
+    border-bottom: 3px solid var(--aeroflot-orange);
+    padding: 12px 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 70px;
+}
+.app-header .logo { height: 44px; }
+.app-header .btn-outline-primary {
+    color: var(--aeroflot-blue);
+    border-color: var(--border);
+    background: var(--white);
+    font-size: 15px;
+    padding: 8px 18px;
+}
+.app-header .btn-outline-primary:hover {
+    background: var(--aeroflot-orange);
+    color: var(--white);
+    border-color: var(--aeroflot-orange);
+}
+
+/* Боковое меню */
+.sidebar {
+    background: var(--white);
+    width: 240px;
+    min-height: calc(100vh - 70px);
+    padding-top: 16px;
+}
+.sidebar .nav-link {
+    color: var(--aeroflot-blue);
+    padding: 14px 24px;
+    margin: 2px 12px;
+    border-radius: 8px;
+    font-size: 16px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    transition: all 0.15s;
+    text-decoration: none;
+}
+.sidebar .nav-link:hover { background: var(--aeroflot-light); color: var(--aeroflot-orange); }
+.sidebar .nav-link.active { background: var(--aeroflot-light); color: var(--aeroflot-orange); font-weight: 600; }
+
+/* Контент */
+.main-content { flex: 1; padding: 32px; background: #F5F5F5; min-height: calc(100vh - 70px); }
+h3 { color: var(--aeroflot-blue); font-size: 22px; margin-bottom: 20px; }
+h4 { color: var(--aeroflot-blue); }
+
+/* Кнопки */
+.btn-primary {
+    background: var(--aeroflot-orange);
+    border-color: var(--aeroflot-orange);
+    color: var(--white);
+    padding: 12px 24px;
+    font-weight: 500;
+    border-radius: 8px;
+    font-size: 16px;
+}
+.btn-primary:hover { background: #E55E00; }
+.btn-outline-primary {
+    color: var(--aeroflot-blue);
+    border-color: var(--border);
+    background: var(--white);
+    font-size: 16px;
+    padding: 12px 24px;
+    border-radius: 8px;
+}
+.btn-outline-primary:hover { background: var(--aeroflot-orange); color: var(--white); border-color: var(--aeroflot-orange); }
+.btn-danger {
+    background: #DC3545;
+    border-color: #DC3545;
+    color: var(--white);
+    font-size: 16px;
+    padding: 12px 24px;
+    border-radius: 8px;
+}
+.btn-danger:hover { background: #C82333; }
+.btn-danger:disabled { opacity: 0.5; }
+
+/* Формы */
+.form-control, .form-select {
+    padding: 12px 16px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    font-size: 16px;
+}
+.form-control:focus, .form-select:focus {
+    border-color: var(--aeroflot-orange);
+    box-shadow: 0 0 0 0.2rem rgba(255,107,0,0.15);
+    outline: none;
+}
+.form-label { font-weight: 500; color: var(--aeroflot-blue); margin-bottom: 8px; font-size: 16px; }
+
+/* Карточки */
+.card { border: 1px solid var(--border); border-radius: 12px; background: var(--white); }
+
+/* Алерты */
+.alert { border-radius: 10px; padding: 14px 16px; font-size: 15px; margin-bottom: 20px; border: none; }
+.alert-danger { background: var(--error-bg); color: var(--error-text); border-left: 4px solid var(--error-border); }
+.alert-warning { background: #FFF8E1; color: #E65100; border-left: 4px solid #FF9800; }
+
+/* Логин */
+.login-page {
+    background: linear-gradient(135deg, var(--aeroflot-blue) 0%, #001a4d 100%);
+    min-height: 100vh; display: flex; align-items: center; justify-content: center;
+}
+.login-card {
+    background: var(--white); border-radius: 16px; padding: 48px 40px;
+    width: 420px; box-shadow: 0 20px 60px rgba(0,0,0,0.3); text-align: center;
+}
+.login-card .logo { height: 52px; margin-bottom: 24px; }
+.login-card h3 { margin-bottom: 32px; }
+.login-card .mb-3 { text-align: left; margin-bottom: 20px; }
+.login-card .btn-primary { margin-top: 8px; }
+
+/* Чат */
+.chat-container { border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: var(--white); }
+.chat-messages { padding: 20px; min-height: 400px; max-height: 55vh; overflow-y: auto; background: #FAFAFA; }
+.message { margin-bottom: 14px; padding: 12px 16px; border-radius: 12px; max-width: 85%; }
+.message-role { font-size: 13px; font-weight: 600; margin-bottom: 4px; text-transform: uppercase; }
+.message-text { font-size: 16px; line-height: 1.5; }
+.message.passenger { background: #FFF5EB; border-left: 4px solid var(--aeroflot-orange); margin-right: auto; }
+.message.crew { background: #E8F0FE; border-right: 4px solid var(--aeroflot-blue); margin-left: auto; }
+.message.evaluation { background: #FFFDE7; border: 1px solid #FFD54F; max-width: 100%; font-size: 14px; }
+.chat-input { padding: 16px; border-top: 1px solid var(--border); background: var(--white); }
