@@ -18,23 +18,21 @@
         <h5 class="card-title" style="color: var(--aeroflot-blue);">Новый сценарий</h5>
         <div class="mb-3">
             <label class="form-label">Тема ситуации</label>
-            <input type="text" class="form-control form-control-lg" id="topicInput" placeholder="Например: пассажир недоволен местом" />
+            <select class="form-select form-select-lg" id="topicSelect">
+                <option value="">Загрузка тем...</option>
+            </select>
         </div>
-        <div class="row">
-            <div class="col-md-6 mb-3">
-                <label class="form-label">Сложность</label>
-                <select class="form-select" id="difficultySelect">
-                    <option value="1">1 — Очень легко</option>
-                    <option value="2">2 — Легко</option>
-                    <option value="3" selected>3 — Средне</option>
-                    <option value="4">4 — Сложно</option>
-                    <option value="5">5 — Очень сложно</option>
-                </select>
-            </div>
-            <div class="col-md-6 mb-3 d-flex align-items-end">
-                <button class="btn btn-primary w-100" onclick="generateScenario()">Сгенерировать</button>
-            </div>
+        <div class="mb-3">
+            <label class="form-label">Сложность</label>
+            <select class="form-select" id="difficultySelect">
+                <option value="1">1 — Очень легко</option>
+                <option value="2">2 — Легко</option>
+                <option value="3" selected>3 — Средне</option>
+                <option value="4">4 — Сложно</option>
+                <option value="5">5 — Очень сложно</option>
+            </select>
         </div>
+        <button class="btn btn-primary w-100" onclick="generateScenario()">Сгенерировать</button>
     </div>
 </div>
 
@@ -63,13 +61,51 @@
 <script>
 let sessionId = null;
 
+async function loadTopics() {
+    try {
+        const res = await fetch('https://localhost:7238/api/topics');
+        const topics = await res.json();
+        const select = document.getElementById('topicSelect');
+        select.innerHTML = '<option value="">Выберите тему...</option>';
+        topics.forEach(t => {
+            select.innerHTML += `<option value="${t.title}">${t.title}</option>`;
+        });
+    } catch(e) {
+        console.error('Ошибка загрузки тем:', e);
+    }
+}
+
+loadTopics();
+
 function toggleForm() {
-    document.getElementById('newSessionForm').style.display = 
-        document.getElementById('newSessionForm').style.display === 'none' ? 'block' : 'none';
+    var form = document.getElementById('newSessionForm');
+    if (form.style.display === 'none') {
+        // Очищаем всё и начинаем заново
+        document.getElementById('chatMessages').innerHTML = '';
+        document.getElementById('chatContainer').style.display = 'none';
+        document.getElementById('generatingBlock').style.display = 'none';
+        document.getElementById('userResponse').disabled = false;
+        document.getElementById('btnComplete').disabled = true;
+        sessionId = null;
+        form.style.display = 'block';
+    } else {
+        form.style.display = 'none';
+    }
 }
 
 async function generateScenario() {
-    const topic = document.getElementById('topicInput').value || 'общение с пассажирами';
+    // Очищаем старый чат перед новой генерацией
+    document.getElementById('chatMessages').innerHTML = '';
+    document.getElementById('chatContainer').style.display = 'none';
+    document.getElementById('userResponse').disabled = false;
+    sessionId = null;
+
+    const select = document.getElementById('topicSelect');
+    const topic = select.value;
+    if (!topic) {
+        alert('Выберите тему сценария');
+        return;
+    }
     const difficulty = document.getElementById('difficultySelect').value;
     
     document.getElementById('newSessionForm').style.display = 'none';
@@ -126,10 +162,36 @@ async function submitResponse() {
         if (data.nextPassengerPhrase) {
             addMessage('passenger', data.nextPassengerPhrase);
         }
+
+        if (data.isCompleted) {
+            completeTraining(data);
+        }
     } catch(e) {
         removeThinking();
         alert('Ошибка отправки');
     }
+}
+
+function completeTraining(data) {
+    sessionId = null;
+    document.getElementById('btnComplete').disabled = true;
+    document.getElementById('userResponse').disabled = true;
+    
+    const msg = document.createElement('div');
+    msg.className = 'message evaluation';
+    msg.style.cssText = 'background:#E8F5E9;border:2px solid #4CAF50;max-width:100%;font-size:15px;border-radius:8px;';
+    msg.innerHTML = `
+        <div class="message-role">✅ Тренировка завершена</div>
+        <div class="message-text">
+            <strong>${data.completedMessage}</strong><br>
+            <small>Итоговый балл: ${data.evaluation.total_score}/100</small>
+        </div>
+    `;
+    document.getElementById('chatMessages').appendChild(msg);
+    document.getElementById('chatMessages').scrollTop = document.getElementById('chatMessages').scrollHeight;
+    
+    // Показываем форму для нового сценария
+    document.getElementById('newSessionForm').style.display = 'block';
 }
 
 function showThinking() {
@@ -187,7 +249,13 @@ async function completeSession() {
     await fetch('https://localhost:7238/api/training/' + sessionId + '/complete', { method: 'POST' });
     sessionId = null;
     document.getElementById('btnComplete').disabled = true;
-    addMessage('passenger', '✅ Тренировка завершена!');
+    document.getElementById('userResponse').disabled = true;
+    document.getElementById('newSessionForm').style.display = 'block';
+    const msg = document.createElement('div');
+    msg.className = 'message evaluation';
+    msg.style.cssText = 'background:#E8F5E9;border:2px solid #4CAF50;max-width:100%;font-size:15px;border-radius:8px;';
+    msg.innerHTML = '<div class="message-role">✅</div><div class="message-text"><strong>Тренировка завершена!</strong></div>';
+    document.getElementById('chatMessages').appendChild(msg);
 }
 </script>
 }

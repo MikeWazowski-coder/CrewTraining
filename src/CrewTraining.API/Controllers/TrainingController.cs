@@ -16,6 +16,7 @@ public class TrainingController : ControllerBase
     private readonly DeepSeekClient _deepSeekClient;
     private readonly RAGService _ragService;
     private readonly AppDbContext _dbContext;
+    private const int MaxSteps = 5; // максимум шагов диалога
 
     public TrainingController(
         DeepSeekClient deepSeekClient,
@@ -29,29 +30,10 @@ public class TrainingController : ControllerBase
 
     private async Task<string> GetRulesContext(string topic)
     {
-        var rules = await _ragService.FindRelevantRulesAsync(topic, topK: 5);
+        var rules = await _ragService.FindRelevantRulesAsync(topic, topK: 3);
         if (rules.Count == 0) return string.Empty;
 
-        return @"
-
-ПРАВИЛА АВИАКОМПАНИИ (необходимо строго соблюдать при генерации и оценке):
-
-" + _ragService.BuildRulesContext(rules) + @"
-
-КЛЮЧЕВЫЕ ПРАВИЛА ДЛЯ ПРОВЕРКИ:
-1. Места Space+ (включая места у аварийного выхода) предоставляются ТОЛЬКО:
-   - Участникам Аэрофлот Бонус уровней Gold, Platinum, Infinite Pro, Infinite.
-   - Пассажирам, оформившим услугу Space+ на регистрации.
-2. Обычный пассажир НЕ МОЖЕТ занять место Space+ у аварийного выхода.
-3. На кресло у аварийного люка НЕЛЬЗЯ сажать: лиц младше 18 лет, не говорящих на русском ИЛИ английском.
-4. В ряду аварийного выхода НЕЛЬЗЯ размещать: детей до 12 лет, младенцев, беременных, пассажиров с животными, с ограничениями здоровья, с удлинительным ремнем.
-5. Повышение класса обслуживания на борту НЕ допускается (кроме исключений по здоровью).
-6. Пересадка возможна только после окончания посадки или после взлета.
-7. При самовольном занятии Space+ - устное предупреждение, доложить СБ.
-8. Обмен местами между пассажирами разных классов - однократно, услуги по новому классу.
-9. Пассажир с гипсом/ортезом может быть пересажен в бизнес-класс при наличии мест.
-10. Ребенок до 12 лет должен сидеть с сопровождающим в одном блоке, или рядом через проход.
-";
+        return "\n\nПРАВИЛА АВИАКОМПАНИИ:\n" + _ragService.BuildRulesContext(rules);
     }
 
     private static string CleanJson(string response)
@@ -65,10 +47,17 @@ public class TrainingController : ControllerBase
     [HttpPost("generate-scenario")]
     public async Task<IActionResult> GenerateScenario([FromBody] GenerateScenarioRequest request)
     {
-        var relevantChunks = await _ragService.FindRelevantChunksAsync(
-            request.Topic ?? "общение с пассажирами", topK: 10);
+        var topicPrompt = request.Topic ?? "общение с пассажирами";
+        if (request.TopicId.HasValue)
+        {
+            var topic = await _dbContext.TrainingTopics.FindAsync(request.TopicId.Value);
+            if (topic?.Prompt != null)
+                topicPrompt = topic.Prompt;
+        }
+
+        var relevantChunks = await _ragService.FindRelevantChunksAsync(topicPrompt, topK: 10);
         var speechContext = _ragService.BuildContextFromChunks(relevantChunks);
-        var rulesContext = await GetRulesContext(request.Topic ?? "общие правила");
+        var rulesContext = await GetRulesContext(topicPrompt);
 
         var systemPrompt = @"Ты - генератор тренировочных сценариев для отработки коммуникативных навыков бортпроводников.
 
@@ -81,8 +70,7 @@ public class TrainingController : ControllerBase
 2. Используй стиль общения из речевых модулей компании
 3. Ситуация должна быть реалистичной
 4. Укажи настроение пассажира и контекст
-5. УЧТИ ПРАВИЛА АВИАКОМПАНИИ при создании ситуации
-6. В context.complication укажи какие правила применимы к ситуации
+5. УЧТИ ПРАВИЛА АВИАКОМПАНИИ (если они указаны выше) при создании ситуации
 
 Формат ответа (JSON):
 {
@@ -95,12 +83,12 @@ public class TrainingController : ControllerBase
     ""context"": {
         ""flight_phase"": ""Фаза полета"",
         ""location"": ""Место действия"",
-        ""complication"": ""Осложняющий фактор и применимые правила""
+        ""complication"": ""Осложняющий фактор""
     }
 }";
 
-        var userMessage = string.Format("Создай сценарий на тему: {0}. Сложность: {1}/5.",
-            request.Topic ?? "общение с пассажирами",
+        var userMessage = string.Format("Создай сценарий. Контекст: {0}. Сложность: {1}/5.",
+            topicPrompt,
             request.Difficulty ?? 3);
 
         try
@@ -118,7 +106,7 @@ public class TrainingController : ControllerBase
                 GeneratedSituation = cleanedResponse,
                 Status = SessionStatus.Active,
                 CurrentStep = 1,
-                TotalSteps = 5,
+                TotalSteps = MaxSteps,
                 CreatedAt = DateTime.UtcNow,
                 UpdatedAt = DateTime.UtcNow
             };
@@ -197,32 +185,28 @@ public class TrainingController : ControllerBase
         var speechContext = _ragService.BuildContextFromChunks(relevantChunks);
         var rulesContext = await GetRulesContext(generatedSituation);
 
+        // Проверяем, последний ли это шаг
+        var isLastStep = currentStep >= MaxSteps;
+
         var systemPrompt = @"Ты - эксперт по оценке коммуникативных навыков бортпроводников.
 
 " + rulesContext + @"
 
 " + speechContext + @"
 
-СТРОГАЯ ПРОВЕРКА ПО ПРАВИЛАМ:
-- Места Space+ (включая аварийный выход) — ТОЛЬКО для участников Аэрофлот Бонус Gold/Platinum/Infinite.
-- Обычный пассажир НЕ ИМЕЕТ ПРАВА на Space+ у аварийного выхода, даже если говорит по-английски и 18+.
-- Если пассажир НЕ участник бонусной программы — ОТКАЗ в пересадке на Space+.
-- На кресло у люка также требуются: 18+ лет, владение русским ИЛИ английским.
-- В ряду аварийного выхода НЕЛЬЗЯ: дети до 12, младенцы, беременные, животные, ограничения здоровья.
-- Повышение класса обслуживания на борту НЕ допускается (кроме медицинских исключений).
-- Пересадка ТОЛЬКО после посадки или после взлета.
-
 Оцени ответ сотрудника по критериям:
 1. Эмпатия (1-10)
 2. Решение проблемы (1-10)  
 3. Соответствие стандартам компании (1-10)
-4. Соответствие ПРАВИЛАМ АВИАКОМПАНИИ (1-10) - самый важный критерий
+4. Соответствие ПРАВИЛАМ АВИАКОМПАНИИ (1-10)
 5. Ясность коммуникации (1-10)
 
 Также укажи:
 - Нарушил ли сотрудник какие-либо правила авиакомпании
 - Сильные стороны ответа
 - Что можно улучшить
+
+" + (isLastStep ? "Это был последний шаг диалога. Дай итоговую оценку и рекомендации. В next_passenger_phrase напиши финальную фразу пассажира." : "") + @"
 
 Формат ответа строго JSON:
 {
@@ -237,13 +221,18 @@ public class TrainingController : ControllerBase
     ""rules_violated"": [],
     ""strengths"": [""проявлена эмпатия""],
     ""improvements"": [""можно было быстрее отреагировать""],
-    ""next_passenger_phrase"": ""Ответ пассажира""
-}";
+    ""next_passenger_phrase"": ""Фраза пассажира"",
+    ""final_recommendations"": ""Рекомендации по улучшению""
+}
+
+ВАЖНО: next_passenger_phrase — это ТОЛЬКО реплика ПАССАЖИРА. Пиши от первого лица (""Я..."", ""Мне..."", ""А как же...""). НЕ ПИШИ ответ бортпроводника в этом поле.
+Если пассажир доволен (оценка 75+), напиши в next_passenger_phrase фразу вроде ""Спасибо, вы мне очень помогли!"" и в поле is_satisfied поставь true.";
 
         var userMessage = "Ситуация: " + generatedSituation + "\n" +
             "Диалог: " + JsonSerializer.Serialize(messages.Select(m => new { role = m.Role.ToString(), content = m.Content })) + "\n" +
-            "Ответ сотрудника: " + request.UserResponse + "\n\n" +
-            "Оцени ответ (строго проверь соответствие правилам авиакомпании) и продолжи диалог.";
+            "Ответ сотрудника: " + request.UserResponse + "\n" +
+            "(шаг " + currentStep + " из " + MaxSteps + ")\n\n" +
+            "Оцени ответ и напиши следующую реплику ПАССАЖИРА (не бортпроводника!).";
 
         try
         {
@@ -284,13 +273,55 @@ public class TrainingController : ControllerBase
                 _dbContext.SessionMessages.Add(passengerMessage);
             }
 
+            // Проверяем завершение
+            var totalScore = evaluation.GetProperty("total_score").GetInt32();
+            var isSatisfied = evaluation.TryGetProperty("is_satisfied", out var satProp) && satProp.GetBoolean();
+            var isCompleted = totalScore >= 75 || isSatisfied || currentStep >= MaxSteps;
+            var completedMessage = "";
+
+            if (isCompleted)
+            {
+                var session = await _dbContext.TrainingSessions.FindAsync(sessionId);
+                if (session != null)
+                {
+                    session.Status = SessionStatus.Completed;
+                    session.Score = totalScore;
+                    session.CurrentStep = currentStep + 1;
+                    session.CompletedAt = DateTime.UtcNow;
+                    session.UpdatedAt = DateTime.UtcNow;
+                }
+
+                completedMessage = currentStep >= MaxSteps
+                    ? "Достигнут лимит шагов (" + MaxSteps + "). Тренировка завершена."
+                    : "Пассажир удовлетворен. Тренировка успешно завершена!";
+
+                // Получаем рекомендации если есть
+                var recommendations = evaluation.TryGetProperty("final_recommendations", out var recProp)
+                    ? recProp.GetString()
+                    : "";
+                completedMessage += string.IsNullOrEmpty(recommendations) ? "" : "\n\nРекомендации: " + recommendations;
+            }
+            else
+            {
+                // Обновляем шаг
+                var session = await _dbContext.TrainingSessions.FindAsync(sessionId);
+                if (session != null)
+                {
+                    session.CurrentStep = currentStep + 1;
+                    session.UpdatedAt = DateTime.UtcNow;
+                }
+            }
+
             await _dbContext.SaveChangesAsync();
 
             return Ok(new
             {
                 evaluation,
                 nextPassengerPhrase = nextPhrase,
-                currentStep = currentStep + 1
+                currentStep = currentStep + 1,
+                maxSteps = MaxSteps,
+                isCompleted,
+                completedMessage
             });
         }
         catch (Exception ex)
@@ -345,6 +376,7 @@ public class GenerateScenarioRequest
 {
     public Guid UserId { get; set; }
     public string? Topic { get; set; }
+    public Guid? TopicId { get; set; }
     public int? Difficulty { get; set; }
 }
 
