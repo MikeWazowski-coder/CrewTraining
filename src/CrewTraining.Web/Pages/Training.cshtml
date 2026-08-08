@@ -3,6 +3,8 @@
 @{
     ViewData["Title"] = "Тренировка";
 }
+@using Microsoft.AspNetCore.Http
+@inject IHttpContextAccessor HttpContextAccessor
 
 <div class="d-flex justify-content-between align-items-center mb-3">
     <h3>Тренировка</h3>
@@ -60,10 +62,13 @@
 @section Scripts {
 <script>
 let sessionId = null;
+const authToken = '@HttpContextAccessor.HttpContext?.Session.GetString("JwtToken") ?? ""';
 
 async function loadTopics() {
     try {
-        const res = await fetch('https://localhost:7238/api/topics');
+        const res = await fetch('https://localhost:7238/api/topics', {
+            headers: { 'Authorization': 'Bearer ' + authToken }
+        });
         const topics = await res.json();
         const select = document.getElementById('topicSelect');
         select.innerHTML = '<option value="">Выберите тему...</option>';
@@ -80,7 +85,6 @@ loadTopics();
 function toggleForm() {
     var form = document.getElementById('newSessionForm');
     if (form.style.display === 'none') {
-        // Очищаем всё и начинаем заново
         document.getElementById('chatMessages').innerHTML = '';
         document.getElementById('chatContainer').style.display = 'none';
         document.getElementById('generatingBlock').style.display = 'none';
@@ -94,7 +98,6 @@ function toggleForm() {
 }
 
 async function generateScenario() {
-    // Очищаем старый чат перед новой генерацией
     document.getElementById('chatMessages').innerHTML = '';
     document.getElementById('chatContainer').style.display = 'none';
     document.getElementById('userResponse').disabled = false;
@@ -114,7 +117,10 @@ async function generateScenario() {
     try {
         const res = await fetch('https://localhost:7238/api/training/generate-scenario', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: { 
+                'Content-Type': 'application/json',
+                'Authorization': 'Bearer ' + authToken
+            },
             body: JSON.stringify({ 
                 userId: '00000000-0000-0000-0000-000000000001',
                 topic, 
@@ -149,7 +155,10 @@ async function submitResponse() {
     try {
         const res = await fetch('https://localhost:7238/api/training/submit-response', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: { 
+                'Content-Type': 'application/json',
+                'Authorization': 'Bearer ' + authToken
+            },
             body: JSON.stringify({ sessionId, userResponse: text })
         });
         
@@ -190,7 +199,6 @@ function completeTraining(data) {
     document.getElementById('chatMessages').appendChild(msg);
     document.getElementById('chatMessages').scrollTop = document.getElementById('chatMessages').scrollHeight;
     
-    // Показываем форму для нового сценария
     document.getElementById('newSessionForm').style.display = 'block';
 }
 
@@ -246,7 +254,10 @@ function addEvaluation(score, criteria, strength, violations) {
 
 async function completeSession() {
     if (!sessionId) return;
-    await fetch('https://localhost:7238/api/training/' + sessionId + '/complete', { method: 'POST' });
+    await fetch('https://localhost:7238/api/training/' + sessionId + '/complete', { 
+        method: 'POST',
+        headers: { 'Authorization': 'Bearer ' + authToken }
+    });
     sessionId = null;
     document.getElementById('btnComplete').disabled = true;
     document.getElementById('userResponse').disabled = true;

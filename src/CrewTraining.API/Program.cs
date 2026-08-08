@@ -1,16 +1,33 @@
+using System.Text;
 using CrewTraining.Infrastructure.DependencyInjection;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.IdentityModel.Tokens;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Добавляем сервисы Infrastructure слоя
-builder.Services.AddInfrastructureServices(builder.Configuration);
+// JWT аутентификация
+var jwtKey = builder.Configuration["Jwt:Key"] ?? "DefaultKey12345678901234567890";
+var jwtIssuer = builder.Configuration["Jwt:Issuer"] ?? "CrewTraining";
 
-// Добавляем контроллеры
+builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(options =>
+    {
+        options.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidateIssuer = true,
+            ValidateAudience = false,
+            ValidateLifetime = true,
+            ValidateIssuerSigningKey = true,
+            ValidIssuer = jwtIssuer,
+            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey))
+        };
+    });
+
+builder.Services.AddInfrastructureServices(builder.Configuration);
 builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 
-// Настройка CORS
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("AllowWeb", policy =>
@@ -31,6 +48,7 @@ if (app.Environment.IsDevelopment())
 
 app.UseHttpsRedirection();
 app.UseCors("AllowWeb");
+app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
 

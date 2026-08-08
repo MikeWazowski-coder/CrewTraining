@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 
@@ -30,10 +31,14 @@ public class LoginModel : PageModel
 
         if (response.IsSuccessStatusCode)
         {
-            // Сохраняем сессию на 1 час
+            var content = await response.Content.ReadAsStringAsync();
+            var result = JsonDocument.Parse(content).RootElement;
+            var token = result.GetProperty("token").GetString();
+
             HttpContext.Session.SetString("UserLogin", Login);
+            HttpContext.Session.SetString("JwtToken", token ?? "");
             HttpContext.Session.SetString("LoginTime", DateTime.UtcNow.ToString());
-            
+
             return RedirectToPage("/Training");
         }
 
