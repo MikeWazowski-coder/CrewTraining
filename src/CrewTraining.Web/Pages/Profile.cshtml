@@ -1,0 +1,128 @@
+@page "/profile"
+@model CrewTraining.Web.Pages.ProfileModel
+@{
+    ViewData["Title"] = "Профиль";
+}
+@using Microsoft.AspNetCore.Http
+@inject IHttpContextAccessor HttpContextAccessor
+
+<h3>Профиль</h3>
+
+<div class="card">
+    <div class="card-body">
+        <div class="row mb-4">
+            <div class="col-md-8">
+                <h5 id="userName">Загрузка...</h5>
+                <p class="text-muted" id="userLogin"></p>
+            </div>
+        </div>
+
+        <hr />
+
+        <h5>Сменить пароль</h5>
+        <div id="passwordMessage"></div>
+        <div class="row">
+            <div class="col-md-4 mb-3">
+                <label class="form-label">Текущий пароль</label>
+                <input type="password" class="form-control" id="currentPassword" />
+            </div>
+            <div class="col-md-4 mb-3">
+                <label class="form-label">Новый пароль</label>
+                <input type="password" class="form-control" id="newPassword" />
+            </div>
+            <div class="col-md-4 mb-3 d-flex align-items-end">
+                <button class="btn btn-primary w-100" onclick="changePassword()">Сменить пароль</button>
+            </div>
+        </div>
+
+        <hr />
+
+        <h5>Статистика</h5>
+        <div id="statsContainer">
+            <p class="text-muted">Загрузка...</p>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+const authToken = '@HttpContextAccessor.HttpContext?.Session.GetString("JwtToken") ?? ""';
+
+async function loadProfile() {
+    try {
+        const res = await fetch('https://localhost:7238/api/auth/login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ login: 'test', password: '123456' })
+        });
+        const user = await res.json();
+        document.getElementById('userName').textContent = user.firstName + ' ' + user.lastName;
+        document.getElementById('userLogin').textContent = user.login;
+    } catch(e) {
+        document.getElementById('userName').textContent = 'Ошибка загрузки';
+    }
+}
+
+async function loadStats() {
+    try {
+        const res = await fetch('https://localhost:7238/api/training/history/00000000-0000-0000-0000-000000000001', {
+            headers: { 'Authorization': 'Bearer ' + authToken }
+        });
+        const sessions = await res.json();
+        
+        const completed = sessions.filter(s => s.status === 'Completed');
+        const avgScore = completed.length > 0 
+            ? Math.round(completed.reduce((sum, s) => sum + (s.score || 0), 0) / completed.length) 
+            : 0;
+        const bestScore = completed.length > 0 
+            ? Math.max(...completed.map(s => s.score || 0)) 
+            : 0;
+
+        document.getElementById('statsContainer').innerHTML = `
+            <div class="row">
+                <div class="col-md-3">
+                    <div class="card bg-light">
+                        <div class="card-body text-center">
+                            <h2>${sessions.length}</h2>
+                            <small class="text-muted">Всего тренировок</small>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <div class="card bg-light">
+                        <div class="card-body text-center">
+                            <h2>${completed.length}</h2>
+                            <small class="text-muted">Завершено</small>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <div class="card bg-light">
+                        <div class="card-body text-center">
+                            <h2>${avgScore}</h2>
+                            <small class="text-muted">Средний балл</small>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <div class="card bg-light">
+                        <div class="card-body text-center">
+                            <h2>${bestScore}</h2>
+                            <small class="text-muted">Лучший результат</small>
+                        </div>
+                    </div>
+                </div>
+            </div>`;
+    } catch(e) {
+        document.getElementById('statsContainer').innerHTML = '<div class="alert alert-danger">Ошибка загрузки</div>';
+    }
+}
+
+async function changePassword() {
+    document.getElementById('passwordMessage').innerHTML = '<div class="alert alert-info">Функция смены пароля будет доступна позже</div>';
+}
+
+loadProfile();
+loadStats();
+</script>
+}
