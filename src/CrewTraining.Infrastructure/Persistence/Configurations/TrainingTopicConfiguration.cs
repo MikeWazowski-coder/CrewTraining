@@ -17,6 +17,7 @@ public class TrainingTopicConfiguration : IEntityTypeConfiguration<TrainingTopic
         builder.Property(t => t.DifficultyLevel).HasColumnName("difficulty_level");
         builder.Property(t => t.IsActive).HasColumnName("is_active");
         builder.Property(t => t.SortOrder).HasColumnName("sort_order");
+        builder.Property(t => t.Prompt).HasColumnName("prompt");
         builder.Property(t => t.CreatedAt).HasColumnName("created_at");
     }
 }

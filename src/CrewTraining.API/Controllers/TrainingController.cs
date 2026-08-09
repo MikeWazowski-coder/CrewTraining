@@ -110,6 +110,7 @@ public class TrainingController : ControllerBase
                 CreatedAt = DateTime.UtcNow,
                 UpdatedAt = DateTime.UtcNow
             };
+            session.TopicId = request.TopicId;
 
             _dbContext.TrainingSessions.Add(session);
 
@@ -177,7 +178,7 @@ public class TrainingController : ControllerBase
 
         var messages = await _dbContext.SessionMessages
             .Where(m => m.SessionId == request.SessionId)
-            .OrderBy(m => m.StepNumber)
+            .OrderBy(m => m.CreatedAt)
             .ToListAsync();
 
         var relevantChunks = await _ragService.FindRelevantChunksAsync(
@@ -369,6 +370,40 @@ public class TrainingController : ControllerBase
             totalSteps = session.CurrentStep,
             isPassed = session.Score >= 70
         });
+    }
+
+    [HttpGet("history/{userId}")]
+    public async Task<IActionResult> GetHistory(Guid userId)
+    {
+        var sessions = await _dbContext.TrainingSessions
+            .Where(s => s.UserId == userId)
+            .OrderByDescending(s => s.CreatedAt)
+            .Take(50)
+            .Select(s => new
+            {
+                s.Id,
+                Status = s.Status.ToString(),
+                s.Score,
+                s.MaxScore,
+                s.CurrentStep,
+                s.TotalSteps,
+                s.CreatedAt,
+                s.CompletedAt,
+                TopicTitle = s.Topic != null ? s.Topic.Title : null,
+                Messages = _dbContext.SessionMessages
+                    .Where(m => m.SessionId == s.Id)
+                    .OrderBy(m => m.CreatedAt)
+                    .Select(m => new
+                    {
+                        Role = m.Role.ToString(),
+                        m.Content,
+                        m.AiAnalysis
+                    })
+                    .ToList()
+            })
+            .ToListAsync();
+
+        return Ok(sessions);
     }
 }
 

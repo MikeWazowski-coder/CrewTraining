@@ -41,7 +41,8 @@
 <!-- Генерация -->
 <div id="generatingBlock" class="card mb-3" style="display:none;">
     <div class="card-body text-center py-5">
-        <div class="spinner-border mb-3" role="status" style="color: var(--aeroflot-orange); width: 48px; height: 48px;"></div>
+        <div class="spinner-border mb-3" role="status"
+             style="color: var(--aeroflot-orange); width: 48px; height: 48px;"></div>
         <h4>Генерируется ситуация...</h4>
     </div>
 </div>
@@ -52,7 +53,8 @@
         <div class="chat-messages" id="chatMessages"></div>
         <div class="chat-input">
             <div class="input-group">
-                <input type="text" class="form-control form-control-lg" id="userResponse" placeholder="Введите ваш ответ пассажиру..." onkeydown="if(event.key==='Enter') submitResponse()" />
+                <input type="text" class="form-control form-control-lg" id="userResponse"
+                       placeholder="Введите ваш ответ пассажиру..." onkeydown="if(event.key==='Enter') submitResponse()" />
                 <button class="btn btn-primary" onclick="submitResponse()">Отправить</button>
             </div>
         </div>
@@ -60,213 +62,215 @@
 </div>
 
 @section Scripts {
-<script>
-let sessionId = null;
-const authToken = '@HttpContextAccessor.HttpContext?.Session.GetString("JwtToken") ?? ""';
+    <script>
+        let sessionId = null;
+        const authToken = '@HttpContextAccessor.HttpContext?.Session.GetString("JwtToken") ?? ""';
 
-async function loadTopics() {
-    try {
-        const res = await fetch('https://localhost:7238/api/topics', {
-            headers: { 'Authorization': 'Bearer ' + authToken }
-        });
-        const topics = await res.json();
-        const select = document.getElementById('topicSelect');
-        select.innerHTML = '<option value="">Выберите тему...</option>';
-        topics.forEach(t => {
-            select.innerHTML += `<option value="${t.title}">${t.title}</option>`;
-        });
-    } catch(e) {
-        console.error('Ошибка загрузки тем:', e);
-    }
-}
-
-loadTopics();
-
-function toggleForm() {
-    var form = document.getElementById('newSessionForm');
-    if (form.style.display === 'none') {
-        document.getElementById('chatMessages').innerHTML = '';
-        document.getElementById('chatContainer').style.display = 'none';
-        document.getElementById('generatingBlock').style.display = 'none';
-        document.getElementById('userResponse').disabled = false;
-        document.getElementById('btnComplete').disabled = true;
-        sessionId = null;
-        form.style.display = 'block';
-    } else {
-        form.style.display = 'none';
-    }
-}
-
-async function generateScenario() {
-    document.getElementById('chatMessages').innerHTML = '';
-    document.getElementById('chatContainer').style.display = 'none';
-    document.getElementById('userResponse').disabled = false;
-    sessionId = null;
-
-    const select = document.getElementById('topicSelect');
-    const topic = select.value;
-    if (!topic) {
-        alert('Выберите тему сценария');
-        return;
-    }
-    const difficulty = document.getElementById('difficultySelect').value;
-    
-    document.getElementById('newSessionForm').style.display = 'none';
-    document.getElementById('generatingBlock').style.display = 'block';
-    
-    try {
-        const res = await fetch('https://localhost:7238/api/training/generate-scenario', {
-            method: 'POST',
-            headers: { 
-                'Content-Type': 'application/json',
-                'Authorization': 'Bearer ' + authToken
-            },
-            body: JSON.stringify({ 
-                userId: '00000000-0000-0000-0000-000000000001',
-                topic, 
-                difficulty: parseInt(difficulty) 
-            })
-        });
-        
-        const data = await res.json();
-        sessionId = data.sessionId;
-        
-        document.getElementById('generatingBlock').style.display = 'none';
-        document.getElementById('chatContainer').style.display = 'block';
-        document.getElementById('btnComplete').disabled = false;
-        
-        addMessage('passenger', data.passengerFirstPhrase);
-    } catch(e) {
-        alert('Ошибка генерации');
-        document.getElementById('generatingBlock').style.display = 'none';
-        document.getElementById('newSessionForm').style.display = 'block';
-    }
-}
-
-async function submitResponse() {
-    const input = document.getElementById('userResponse');
-    const text = input.value.trim();
-    if (!text || !sessionId) return;
-    
-    input.value = '';
-    addMessage('crew', text);
-    showThinking();
-    
-    try {
-        const res = await fetch('https://localhost:7238/api/training/submit-response', {
-            method: 'POST',
-            headers: { 
-                'Content-Type': 'application/json',
-                'Authorization': 'Bearer ' + authToken
-            },
-            body: JSON.stringify({ sessionId, userResponse: text })
-        });
-        
-        const data = await res.json();
-        removeThinking();
-        
-        const eval = data.evaluation;
-        addEvaluation(eval.total_score, eval.criteria, eval.strengths[0], eval.rules_violated);
-        
-        if (data.nextPassengerPhrase) {
-            addMessage('passenger', data.nextPassengerPhrase);
+        async function loadTopics() {
+            try {
+                const res = await fetch('https://localhost:7238/api/topics', {
+                    headers: { 'Authorization': 'Bearer ' + authToken }
+                });
+                const topics = await res.json();
+                const select = document.getElementById('topicSelect');
+                select.innerHTML = '<option value="">Выберите тему...</option>';
+                topics.forEach(t => {
+                    select.innerHTML += `<option value="${t.title}" data-id="${t.id}">${t.title}</option>`;
+                });
+            } catch (e) {
+                console.error('Ошибка загрузки тем:', e);
+            }
         }
 
-        if (data.isCompleted) {
-            completeTraining(data);
+        loadTopics();
+
+        function toggleForm() {
+            var form = document.getElementById('newSessionForm');
+            if (form.style.display === 'none') {
+                document.getElementById('chatMessages').innerHTML = '';
+                document.getElementById('chatContainer').style.display = 'none';
+                document.getElementById('generatingBlock').style.display = 'none';
+                document.getElementById('userResponse').disabled = false;
+                document.getElementById('btnComplete').disabled = true;
+                sessionId = null;
+                form.style.display = 'block';
+            } else {
+                form.style.display = 'none';
+            }
         }
-    } catch(e) {
-        removeThinking();
-        alert('Ошибка отправки');
-    }
-}
 
-function completeTraining(data) {
-    sessionId = null;
-    document.getElementById('btnComplete').disabled = true;
-    document.getElementById('userResponse').disabled = true;
-    
-    const msg = document.createElement('div');
-    msg.className = 'message evaluation';
-    msg.style.cssText = 'background:#E8F5E9;border:2px solid #4CAF50;max-width:100%;font-size:15px;border-radius:8px;';
-    msg.innerHTML = `
-        <div class="message-role">✅ Тренировка завершена</div>
-        <div class="message-text">
-            <strong>${data.completedMessage}</strong><br>
-            <small>Итоговый балл: ${data.evaluation.total_score}/100</small>
-        </div>
-    `;
-    document.getElementById('chatMessages').appendChild(msg);
-    document.getElementById('chatMessages').scrollTop = document.getElementById('chatMessages').scrollHeight;
-    
-    document.getElementById('newSessionForm').style.display = 'block';
-}
+        async function generateScenario() {
+            document.getElementById('chatMessages').innerHTML = '';
+            document.getElementById('chatContainer').style.display = 'none';
+            document.getElementById('userResponse').disabled = false;
+            sessionId = null;
 
-function showThinking() {
-    const div = document.createElement('div');
-    div.className = 'message passenger';
-    div.style.cssText = 'background:#FFF5EB;border-left:4px solid var(--aeroflot-orange);margin-right:auto;font-size:14px;color:#999;';
-    div.id = 'thinkingBlock';
-    div.innerHTML = '<div class="message-role">🤖 AI</div>AI анализирует ответ<span id="dots">...</span>';
-    document.getElementById('chatMessages').appendChild(div);
-    
-    let dots = 0;
-    window.dotsInterval = setInterval(() => {
-        dots = (dots + 1) % 4;
-        document.getElementById('dots').textContent = '.'.repeat(dots);
-    }, 500);
-}
+            const select = document.getElementById('topicSelect');
+            const topic = select.value;
+            if (!topic) {
+                alert('Выберите тему сценария');
+                return;
+            }
+            const topicId = select.options[select.selectedIndex].dataset.id;
+            const difficulty = document.getElementById('difficultySelect').value;
 
-function removeThinking() {
-    clearInterval(window.dotsInterval);
-    document.getElementById('thinkingBlock')?.remove();
-}
+            document.getElementById('newSessionForm').style.display = 'none';
+            document.getElementById('generatingBlock').style.display = 'block';
 
-function addMessage(role, text) {
-    const msg = document.createElement('div');
-    msg.className = 'message ' + (role === 'passenger' ? 'passenger' : 'crew');
-    msg.innerHTML = `
-        <div class="message-role">${role === 'passenger' ? '👤 Пассажир' : '👨‍✈️ Вы'}</div>
-        <div class="message-text">${text}</div>
-    `;
-    document.getElementById('chatMessages').appendChild(msg);
-    document.getElementById('chatMessages').scrollTop = document.getElementById('chatMessages').scrollHeight;
-}
+            try {
+                const res = await fetch('https://localhost:7238/api/training/generate-scenario', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': 'Bearer ' + authToken
+                    },
+                    body: JSON.stringify({
+                        userId: '00000000-0000-0000-0000-000000000001',
+                        topic: topic,
+                        topicId: topicId,
+                        difficulty: parseInt(difficulty)
+                    })
+                });
 
-function addEvaluation(score, criteria, strength, violations) {
-    const msg = document.createElement('div');
-    msg.className = 'message evaluation';
-    let vText = '';
-    if (violations && violations.length > 0) {
-        vText = '<br><span class="text-danger">⚠ Нарушения: ' + violations.join(', ') + '</span>';
-    }
-    msg.innerHTML = `
-        <div class="message-role">🤖 Оценка AI</div>
-        <div class="message-text">
-            <strong>Общий балл: ${score}/100</strong><br>
-            <small>Эмпатия: ${criteria.empathy} | Решение: ${criteria.problemSolving} | Правила: ${criteria.rulesCompliance} | Ясность: ${criteria.clarity}</small>
-            ${vText}
-        </div>
-    `;
-    document.getElementById('chatMessages').appendChild(msg);
-    document.getElementById('chatMessages').scrollTop = document.getElementById('chatMessages').scrollHeight;
-}
+                const data = await res.json();
+                sessionId = data.sessionId;
 
-async function completeSession() {
-    if (!sessionId) return;
-    await fetch('https://localhost:7238/api/training/' + sessionId + '/complete', { 
-        method: 'POST',
-        headers: { 'Authorization': 'Bearer ' + authToken }
-    });
-    sessionId = null;
-    document.getElementById('btnComplete').disabled = true;
-    document.getElementById('userResponse').disabled = true;
-    document.getElementById('newSessionForm').style.display = 'block';
-    const msg = document.createElement('div');
-    msg.className = 'message evaluation';
-    msg.style.cssText = 'background:#E8F5E9;border:2px solid #4CAF50;max-width:100%;font-size:15px;border-radius:8px;';
-    msg.innerHTML = '<div class="message-role">✅</div><div class="message-text"><strong>Тренировка завершена!</strong></div>';
-    document.getElementById('chatMessages').appendChild(msg);
-}
-</script>
+                document.getElementById('generatingBlock').style.display = 'none';
+                document.getElementById('chatContainer').style.display = 'block';
+                document.getElementById('btnComplete').disabled = false;
+
+                addMessage('passenger', data.passengerFirstPhrase);
+            } catch (e) {
+                alert('Ошибка генерации');
+                document.getElementById('generatingBlock').style.display = 'none';
+                document.getElementById('newSessionForm').style.display = 'block';
+            }
+        }
+
+        async function submitResponse() {
+            const input = document.getElementById('userResponse');
+            const text = input.value.trim();
+            if (!text || !sessionId) return;
+
+            input.value = '';
+            addMessage('crew', text);
+            showThinking();
+
+            try {
+                const res = await fetch('https://localhost:7238/api/training/submit-response', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': 'Bearer ' + authToken
+                    },
+                    body: JSON.stringify({ sessionId, userResponse: text })
+                });
+
+                const data = await res.json();
+                removeThinking();
+
+                const eval = data.evaluation;
+                addEvaluation(eval.total_score, eval.criteria, eval.strengths[0], eval.rules_violated);
+
+                if (data.nextPassengerPhrase) {
+                    addMessage('passenger', data.nextPassengerPhrase);
+                }
+
+                if (data.isCompleted) {
+                    completeTraining(data);
+                }
+            } catch (e) {
+                removeThinking();
+                alert('Ошибка отправки');
+            }
+        }
+
+        function completeTraining(data) {
+            sessionId = null;
+            document.getElementById('btnComplete').disabled = true;
+            document.getElementById('userResponse').disabled = true;
+
+            const msg = document.createElement('div');
+            msg.className = 'message evaluation';
+            msg.style.cssText = 'background:#E8F5E9;border:2px solid #4CAF50;max-width:100%;font-size:15px;border-radius:8px;';
+            msg.innerHTML = `
+                    <div class="message-role">✅ Тренировка завершена</div>
+                    <div class="message-text">
+                        <strong>${data.completedMessage}</strong><br>
+                        <small>Итоговый балл: ${data.evaluation.total_score}/100</small>
+                    </div>
+                `;
+            document.getElementById('chatMessages').appendChild(msg);
+            document.getElementById('chatMessages').scrollTop = document.getElementById('chatMessages').scrollHeight;
+
+            document.getElementById('newSessionForm').style.display = 'block';
+        }
+
+        function showThinking() {
+            const div = document.createElement('div');
+            div.className = 'message passenger';
+            div.style.cssText = 'background:#FFF5EB;border-left:4px solid var(--aeroflot-orange);margin-right:auto;font-size:14px;color:#999;';
+            div.id = 'thinkingBlock';
+            div.innerHTML = '<div class="message-role">🤖 AI</div>AI анализирует ответ<span id="dots">...</span>';
+            document.getElementById('chatMessages').appendChild(div);
+
+            let dots = 0;
+            window.dotsInterval = setInterval(() => {
+                dots = (dots + 1) % 4;
+                document.getElementById('dots').textContent = '.'.repeat(dots);
+            }, 500);
+        }
+
+        function removeThinking() {
+            clearInterval(window.dotsInterval);
+            document.getElementById('thinkingBlock')?.remove();
+        }
+
+        function addMessage(role, text) {
+            const msg = document.createElement('div');
+            msg.className = 'message ' + (role === 'passenger' ? 'passenger' : 'crew');
+            msg.innerHTML = `
+                    <div class="message-role">${role === 'passenger' ? '👤 Пассажир' : '👨‍✈️ Вы'}</div>
+                    <div class="message-text">${text}</div>
+                `;
+            document.getElementById('chatMessages').appendChild(msg);
+            document.getElementById('chatMessages').scrollTop = document.getElementById('chatMessages').scrollHeight;
+        }
+
+        function addEvaluation(score, criteria, strength, violations) {
+            const msg = document.createElement('div');
+            msg.className = 'message evaluation';
+            let vText = '';
+            if (violations && violations.length > 0) {
+                vText = '<br><span class="text-danger">⚠ Нарушения: ' + violations.join(', ') + '</span>';
+            }
+            msg.innerHTML = `
+                    <div class="message-role">🤖 Оценка AI</div>
+                    <div class="message-text">
+                        <strong>Общий балл: ${score}/100</strong><br>
+                        <small>Эмпатия: ${criteria.empathy} | Решение: ${criteria.problemSolving} | Правила: ${criteria.rulesCompliance} | Ясность: ${criteria.clarity}</small>
+                        ${vText}
+                    </div>
+                `;
+            document.getElementById('chatMessages').appendChild(msg);
+            document.getElementById('chatMessages').scrollTop = document.getElementById('chatMessages').scrollHeight;
+        }
+
+        async function completeSession() {
+            if (!sessionId) return;
+            await fetch('https://localhost:7238/api/training/' + sessionId + '/complete', {
+                method: 'POST',
+                headers: { 'Authorization': 'Bearer ' + authToken }
+            });
+            sessionId = null;
+            document.getElementById('btnComplete').disabled = true;
+            document.getElementById('userResponse').disabled = true;
+            document.getElementById('newSessionForm').style.display = 'block';
+            const msg = document.createElement('div');
+            msg.className = 'message evaluation';
+            msg.style.cssText = 'background:#E8F5E9;border:2px solid #4CAF50;max-width:100%;font-size:15px;border-radius:8px;';
+            msg.innerHTML = '<div class="message-role">✅</div><div class="message-text"><strong>Тренировка завершена!</strong></div>';
+            document.getElementById('chatMessages').appendChild(msg);
+        }
+    </script>
 }
