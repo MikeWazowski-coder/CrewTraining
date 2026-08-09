@@ -15,132 +15,135 @@
 <div id="detailContainer" style="display:none;"></div>
 
 @section Scripts {
-<script>
-const authToken = '@HttpContextAccessor.HttpContext?.Session.GetString("JwtToken") ?? ""';
+    <script>
+        const authToken = '@HttpContextAccessor.HttpContext?.Session.GetString("JwtToken") ?? ""';
 
-async function loadHistory() {
-    document.getElementById('detailContainer').style.display = 'none';
-    document.getElementById('historyContainer').style.display = 'block';
-    
-    try {
-        const res = await fetch('https://localhost:7238/api/training/history/00000000-0000-0000-0000-000000000001', {
-            headers: { 'Authorization': 'Bearer ' + authToken }
-        });
-        const sessions = await res.json();
-        
-        if (sessions.length === 0) {
-            document.getElementById('historyContainer').innerHTML = '<div class="text-center py-5"><h5 class="text-muted">У вас пока нет тренировок</h5></div>';
-            return;
-        }
+        async function loadHistory() {
+            document.getElementById('detailContainer').style.display = 'none';
+            document.getElementById('historyContainer').style.display = 'block';
 
-        let html = '<div class="table-responsive"><table class="table table-hover"><thead><tr>';
-        html += '<th>Дата</th><th>Тема</th><th>Статус</th><th>Результат</th><th>Реплик</th><th></th>';
-        html += '</tr></thead><tbody>';
+            try {
+                const res = await fetch('https://localhost:7238/api/training/history/00000000-0000-0000-0000-000000000001', {
+                    headers: { 'Authorization': 'Bearer ' + authToken }
+                });
+                const sessions = await res.json();
 
-        sessions.forEach((s) => {
-            const date = new Date(s.createdAt).toLocaleString('ru-RU');
-            
-            let status, statusColor;
-            if (s.status === 'Completed') {
-                status = 'Завершена';
-                statusColor = 'text-success';
-            } else if (s.status === 'Active') {
-                status = 'Активна';
-                statusColor = 'text-warning';
-            } else {
-                status = s.status;
-                statusColor = 'text-muted';
-            }
-            
-            const score = s.score != null ? `<strong>${s.score}/${s.maxScore}</strong>` : '—';
-            const userMessages = s.messages?.filter(m => m.role === 'UserCrew').length || 0;
-            const topic = s.topicTitle || 'Без темы';
-
-            html += `<tr>
-                <td>${date}</td>
-                <td>${topic}</td>
-                <td class="${statusColor}">${status}</td>
-                <td>${score}</td>
-                <td>${userMessages}</td>
-                <td><button class="btn btn-outline-primary btn-sm" onclick="showDetail('${s.id}')">Подробнее</button></td>
-            </tr>`;
-        });
-
-        html += '</tbody></table></div>';
-        document.getElementById('historyContainer').innerHTML = html;
-    } catch(e) {
-        document.getElementById('historyContainer').innerHTML = '<div class="alert alert-danger">Ошибка загрузки истории</div>';
-    }
-}
-
-async function showDetail(sessionId) {
-    document.getElementById('historyContainer').style.display = 'none';
-    document.getElementById('detailContainer').style.display = 'block';
-    document.getElementById('detailContainer').innerHTML = '<p class="text-muted">Загрузка...</p>';
-    
-    try {
-        const res = await fetch('https://localhost:7238/api/training/history/00000000-0000-0000-0000-000000000001', {
-            headers: { 'Authorization': 'Bearer ' + authToken }
-        });
-        const sessions = await res.json();
-        const session = sessions.find(s => s.id === sessionId);
-        
-        if (!session) {
-            document.getElementById('detailContainer').innerHTML = '<div class="alert alert-warning">Сессия не найдена</div>';
-            return;
-        }
-
-        let html = '<button class="btn btn-outline-primary mb-3" onclick="loadHistory()">← Назад</button>';
-        html += '<div class="card"><div class="card-body">';
-        html += `<h5>${session.topicTitle || 'Детали тренировки'}</h5>`;
-        html += `<p>📅 ${new Date(session.createdAt).toLocaleString('ru-RU')} | `;
-        html += `Статус: ${session.status} | `;
-        html += `Результат: ${session.score != null ? session.score + '/' + session.maxScore : 'не завершена'}</p>`;
-        html += '<hr><div class="chat-messages" style="max-height:500px;overflow-y:auto;">';
-        
-        if (session.messages) {
-            session.messages.forEach(m => {
-                if (m.role === 'AiPassenger') {
-                    html += `<div class="message passenger"><div class="message-role">👤 Пассажир</div><div class="message-text">${m.content}</div></div>`;
-                } else if (m.role === 'UserCrew') {
-                    html += `<div class="message crew"><div class="message-role">👨‍✈️ Вы</div><div class="message-text">${m.content}</div></div>`;
-                } else if (m.role === 'AiJudge' && m.aiAnalysis) {
-                    try {
-                        const analysis = JSON.parse(m.aiAnalysis);
-                        html += `<div class="message evaluation"><div class="message-role">🤖 Оценка</div><div class="message-text"><strong>${analysis.total_score}/100</strong><br><small>${analysis.strengths?.join('; ') || ''}</small></div></div>`;
-                    } catch {}
+                if (sessions.length === 0) {
+                    document.getElementById('historyContainer').innerHTML = '<div class="text-center py-5"><h5 class="text-muted">У вас пока нет тренировок</h5></div>';
+                    return;
                 }
-            });
-        }
 
-        html += '</div>'; // конец chat-messages
+                let html = '<div class="table-responsive"><table class="table table-hover"><thead><tr>';
+                html += '<th>Дата</th><th>Тема</th><th>Статус</th><th>Результат</th><th>Реплик</th><th></th>';
+                html += '</tr></thead><tbody>';
 
-        // Ищем финальные рекомендации
-        let finalRecommendations = '';
-        if (session.messages) {
-            const lastEval = session.messages.filter(m => m.aiAnalysis).pop();
-            if (lastEval) {
-                try {
-                    const analysis = JSON.parse(lastEval.aiAnalysis);
-                    if (analysis.final_recommendations) {
-                        finalRecommendations = analysis.final_recommendations;
+                sessions.forEach((s) => {
+                    const date = new Date(s.createdAt).toLocaleString('ru-RU');
+
+                    let status, statusColor;
+                    if (s.status === 'Completed') {
+                        status = 'Завершена';
+                        statusColor = 'text-success';
+                    } else if (s.status === 'Active') {
+                        status = 'Активна';
+                        statusColor = 'text-warning';
+                    } else {
+                        status = s.status;
+                        statusColor = 'text-muted';
                     }
-                } catch {}
+
+                    const score = s.score != null ? `<strong>${s.score}/${s.maxScore}</strong>` : '—';
+                    const userMessages = s.messages?.filter(m => m.role === 'UserCrew').length || 0;
+                    const topic = s.topicTitle || 'Без темы';
+
+                    const actionButton = s.status === 'Active'
+                        ? `<a href="/training?resume=${s.id}" class="btn btn-primary btn-sm">Продолжить</a>`
+                        : `<button class="btn btn-outline-primary btn-sm" onclick="showDetail('${s.id}')">Подробнее</button>`;
+
+                    html += `<tr>
+                                <td>${date}</td>
+                                <td>${topic}</td>
+                                <td class="${statusColor}">${status}</td>
+                                <td>${score}</td>
+                                <td>${userMessages}</td>
+                                <td>${actionButton}</td>
+                            </tr>`;
+                });
+
+                html += '</tbody></table></div>';
+                document.getElementById('historyContainer').innerHTML = html;
+            } catch (e) {
+                document.getElementById('historyContainer').innerHTML = '<div class="alert alert-danger">Ошибка загрузки истории</div>';
             }
         }
 
-        if (finalRecommendations) {
-            html += '<hr><h6>📋 Итоговые рекомендации AI:</h6>';
-            html += `<div class="alert alert-info" style="white-space: pre-wrap;">${finalRecommendations}</div>`;
+        async function showDetail(sessionId) {
+            document.getElementById('historyContainer').style.display = 'none';
+            document.getElementById('detailContainer').style.display = 'block';
+            document.getElementById('detailContainer').innerHTML = '<p class="text-muted">Загрузка...</p>';
+
+            try {
+                const res = await fetch('https://localhost:7238/api/training/history/00000000-0000-0000-0000-000000000001', {
+                    headers: { 'Authorization': 'Bearer ' + authToken }
+                });
+                const sessions = await res.json();
+                const session = sessions.find(s => s.id === sessionId);
+
+                if (!session) {
+                    document.getElementById('detailContainer').innerHTML = '<div class="alert alert-warning">Сессия не найдена</div>';
+                    return;
+                }
+
+                let html = '<button class="btn btn-outline-primary mb-3" onclick="loadHistory()">← Назад</button>';
+                html += '<div class="card"><div class="card-body">';
+                html += `<h5>${session.topicTitle || 'Детали тренировки'}</h5>`;
+                html += `<p>📅 ${new Date(session.createdAt).toLocaleString('ru-RU')} | `;
+                html += `Статус: ${session.status} | `;
+                html += `Результат: ${session.score != null ? session.score + '/' + session.maxScore : 'не завершена'}</p>`;
+                html += '<hr><div class="chat-messages" style="max-height:500px;overflow-y:auto;">';
+
+                if (session.messages) {
+                    session.messages.forEach(m => {
+                        if (m.role === 'AiPassenger') {
+                            html += `<div class="message passenger"><div class="message-role">👤 Пассажир</div><div class="message-text">${m.content}</div></div>`;
+                        } else if (m.role === 'UserCrew') {
+                            html += `<div class="message crew"><div class="message-role">👨‍✈️ Вы</div><div class="message-text">${m.content}</div></div>`;
+                        } else if (m.role === 'AiJudge' && m.aiAnalysis) {
+                            try {
+                                const analysis = JSON.parse(m.aiAnalysis);
+                                html += `<div class="message evaluation"><div class="message-role">🤖 Оценка</div><div class="message-text"><strong>${analysis.total_score}/100</strong><br><small>${analysis.strengths?.join('; ') || ''}</small></div></div>`;
+                            } catch { }
+                        }
+                    });
+                }
+
+                html += '</div>';
+
+                let finalRecommendations = '';
+                if (session.messages) {
+                    const lastEval = session.messages.filter(m => m.aiAnalysis).pop();
+                    if (lastEval) {
+                        try {
+                            const analysis = JSON.parse(lastEval.aiAnalysis);
+                            if (analysis.final_recommendations) {
+                                finalRecommendations = analysis.final_recommendations;
+                            }
+                        } catch { }
+                    }
+                }
+
+                if (finalRecommendations) {
+                    html += '<hr><h6>📋 Итоговые рекомендации AI:</h6>';
+                    html += `<div class="alert alert-info" style="white-space: pre-wrap;">${finalRecommendations}</div>`;
+                }
+
+                html += '</div></div>';
+                document.getElementById('detailContainer').innerHTML = html;
+            } catch (e) {
+                document.getElementById('detailContainer').innerHTML = '<div class="alert alert-danger">Ошибка</div>';
+            }
         }
 
-        html += '</div></div>';
-        document.getElementById('detailContainer').innerHTML = html;
-    } catch(e) {
-        document.getElementById('detailContainer').innerHTML = '<div class="alert alert-danger">Ошибка</div>';
-    }
-}
-
-loadHistory();
-</script>
+        loadHistory();
+    </script>
 }

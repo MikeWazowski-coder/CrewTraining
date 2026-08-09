@@ -405,6 +405,39 @@ public class TrainingController : ControllerBase
 
         return Ok(sessions);
     }
+
+    [HttpGet("active-session/{userId}")]
+    public async Task<IActionResult> GetActiveSession(Guid userId)
+    {
+        var session = await _dbContext.TrainingSessions
+            .Where(s => s.UserId == userId && s.Status == SessionStatus.Active)
+            .OrderByDescending(s => s.CreatedAt)
+            .Select(s => new
+            {
+                s.Id,
+                s.GeneratedSituation,
+                s.CurrentStep,
+                s.TotalSteps,
+                Messages = _dbContext.SessionMessages
+                    .Where(m => m.SessionId == s.Id)
+                    .OrderBy(m => m.CreatedAt)
+                    .Select(m => new { Role = m.Role.ToString(), m.Content, m.AiAnalysis })
+                    .ToList()
+            })
+            .FirstOrDefaultAsync();
+
+        if (session == null)
+            return Ok(new { hasActive = false });
+
+        return Ok(new
+        {
+            hasActive = true,
+            session.Id,
+            session.CurrentStep,
+            session.TotalSteps,
+            session.Messages
+        });
+    }
 }
 
 public class GenerateScenarioRequest
