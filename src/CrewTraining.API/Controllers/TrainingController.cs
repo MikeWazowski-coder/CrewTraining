@@ -360,6 +360,14 @@ public class TrainingController : ControllerBase
         session.CompletedAt = DateTime.UtcNow;
         session.UpdatedAt = DateTime.UtcNow;
 
+        // Обновляем дату последней тренировки у пользователя
+        var user = await _dbContext.Users.FindAsync(session.UserId);
+        if (user != null)
+        {
+            user.LastTrainingDate = DateTime.UtcNow;
+            user.UpdatedAt = DateTime.UtcNow;
+        }
+
         await _dbContext.SaveChangesAsync();
 
         return Ok(new
