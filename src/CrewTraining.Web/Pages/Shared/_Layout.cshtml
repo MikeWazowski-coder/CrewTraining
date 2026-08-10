@@ -8,6 +8,15 @@
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
 </head>
 <body>
+    @{
+        var userRole = Context.Session.GetString("UserRole") ?? "";
+        var isCrew = userRole == "crew_member";
+        var isInstructor = userRole == "instructor";
+        var isDeptHead = userRole == "department_head" || userRole == "department_deputy";
+        var isMethodologist = userRole == "methodologist";
+        var isAdmin = userRole == "admin";
+    }
+
     @if (Context.Request.Path == "/" || Context.Request.Path == "/Index" || Context.Request.Path == "/login")
     {
         @RenderBody()
@@ -23,9 +32,24 @@
         <div style="display: flex;">
             <div class="sidebar">
                 <nav class="flex-column">
-                    <a href="/Training" class="nav-link @(Context.Request.Path.StartsWithSegments("/Training") ? "active" : "")">Тренировка</a>
-                    <a href="/History" class="nav-link @(Context.Request.Path.StartsWithSegments("/History") ? "active" : "")">История</a>
-                    <a href="/Profile" class="nav-link @(Context.Request.Path.StartsWithSegments("/Profile") ? "active" : "")">Профиль</a>
+                    @if (isAdmin || isMethodologist)
+                    {
+                        <a href="/@(isAdmin ? "Admin" : "Methodologist")" class="nav-link @(Context.Request.Path.StartsWithSegments(isAdmin ? "/Admin" : "/Methodologist") ? "active" : "")">📊 Панель</a>
+                    }
+                    @if (isDeptHead)
+                    {
+                        <a href="/Department" class="nav-link @(Context.Request.Path.StartsWithSegments("/Department") ? "active" : "")">🏢 Отделение</a>
+                    }
+                    @if (isInstructor)
+                    {
+                        <a href="/Instructor" class="nav-link @(Context.Request.Path.StartsWithSegments("/Instructor") ? "active" : "")">👨‍🏫 Мои бортпроводники</a>
+                    }
+                    @if (isCrew)
+                    {
+                        <a href="/Training" class="nav-link @(Context.Request.Path.StartsWithSegments("/Training") ? "active" : "")">🎯 Тренировка</a>
+                        <a href="/History" class="nav-link @(Context.Request.Path.StartsWithSegments("/History") ? "active" : "")">📋 История</a>
+                    }
+                    <a href="/Profile" class="nav-link @(Context.Request.Path.StartsWithSegments("/Profile") ? "active" : "")">👤 Профиль</a>
                 </nav>
             </div>
             <main class="main-content">

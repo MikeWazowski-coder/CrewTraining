@@ -17,13 +17,14 @@
 @section Scripts {
     <script>
         const authToken = '@HttpContextAccessor.HttpContext?.Session.GetString("JwtToken") ?? ""';
+        const userId = '@HttpContextAccessor.HttpContext?.Session.GetString("UserId") ?? ""';
 
         async function loadHistory() {
             document.getElementById('detailContainer').style.display = 'none';
             document.getElementById('historyContainer').style.display = 'block';
 
             try {
-                const res = await fetch('https://localhost:7238/api/training/history/00000000-0000-0000-0000-000000000001', {
+                const res = await fetch('https://localhost:7238/api/training/history/' + userId, {
                     headers: { 'Authorization': 'Bearer ' + authToken }
                 });
                 const sessions = await res.json();
@@ -61,13 +62,13 @@
                         : `<button class="btn btn-outline-primary btn-sm" onclick="showDetail('${s.id}')">Подробнее</button>`;
 
                     html += `<tr>
-                                <td>${date}</td>
-                                <td>${topic}</td>
-                                <td class="${statusColor}">${status}</td>
-                                <td>${score}</td>
-                                <td>${userMessages}</td>
-                                <td>${actionButton}</td>
-                            </tr>`;
+                    <td>${date}</td>
+                    <td>${topic}</td>
+                    <td class="${statusColor}">${status}</td>
+                    <td>${score}</td>
+                    <td>${userMessages}</td>
+                    <td>${actionButton}</td>
+                </tr>`;
                 });
 
                 html += '</tbody></table></div>';
@@ -83,7 +84,7 @@
             document.getElementById('detailContainer').innerHTML = '<p class="text-muted">Загрузка...</p>';
 
             try {
-                const res = await fetch('https://localhost:7238/api/training/history/00000000-0000-0000-0000-000000000001', {
+                const res = await fetch('https://localhost:7238/api/training/history/' + userId, {
                     headers: { 'Authorization': 'Bearer ' + authToken }
                 });
                 const sessions = await res.json();

@@ -25,12 +25,12 @@ public class AuthController : ControllerBase
     public async Task<IActionResult> Login([FromBody] LoginRequest request)
     {
         var user = await _dbContext.Users
+            .Include(u => u.Department)
             .FirstOrDefaultAsync(u => u.Login == request.Login && u.IsActive);
 
         if (user == null)
             return Unauthorized(new { message = "Неверный логин или пароль" });
 
-        // Проверка пароля: сначала BCrypt, потом plain text (для тестового пользователя)
         bool passwordValid;
         try
         {
@@ -38,22 +38,34 @@ public class AuthController : ControllerBase
         }
         catch
         {
-            // Если хеш не BCrypt — проверяем как plain text (для тестового)
             passwordValid = user.PasswordHash == request.Password;
         }
 
         if (!passwordValid)
             return Unauthorized(new { message = "Неверный логин или пароль" });
 
-        var token = GenerateJwtToken(user.Id.ToString(), user.Login ?? user.Email);
+        var role = await _dbContext.Roles.FindAsync(user.RoleId);
+        var token = GenerateJwtToken(user.Id.ToString(), user.Login ?? user.Email, role?.Name ?? "crew_member", user.Department?.Name);
+
+        var startPage = role?.Name switch
+        {
+            "instructor" => "/Instructor",
+            "department_head" or "department_deputy" => "/Department",
+            "methodologist" => "/Methodologist",
+            "admin" => "/Admin",
+            _ => "/Training"
+        };
 
         return Ok(new
         {
             token,
+            userId = user.Id,
             login = user.Login,
             firstName = user.FirstName,
             lastName = user.LastName,
-            roleId = user.RoleId
+            role = role?.Name,
+            department = user.Department?.Name,
+            startPage
         });
     }
 
@@ -71,7 +83,7 @@ public class AuthController : ControllerBase
             PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.Password),
             FirstName = request.FirstName,
             LastName = request.LastName,
-            RoleId = Guid.Parse("137c4775-2581-4be7-b68e-fb4bdf3a0d28"), // crew_member
+            RoleId = Guid.Parse("67fee29d-840b-4e6a-b0b4-0139ae186d8a"),
             IsActive = true,
             CreatedAt = DateTime.UtcNow,
             UpdatedAt = DateTime.UtcNow
@@ -83,18 +95,22 @@ public class AuthController : ControllerBase
         return Ok(new { message = "Пользователь зарегистрирован", login = user.Login });
     }
 
-    private string GenerateJwtToken(string userId, string login)
+    private string GenerateJwtToken(string userId, string login, string role, string? department)
     {
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(
             _configuration["Jwt:Key"] ?? "DefaultKey12345678901234567890"));
         var credentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
 
-        var claims = new[]
+        var claims = new List<Claim>
         {
-            new Claim(ClaimTypes.NameIdentifier, userId),
-            new Claim(ClaimTypes.Name, login),
-            new Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString())
+            new(ClaimTypes.NameIdentifier, userId),
+            new(ClaimTypes.Name, login),
+            new(ClaimTypes.Role, role),
+            new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString())
         };
+
+        if (!string.IsNullOrEmpty(department))
+            claims.Add(new Claim("department", department));
 
         var token = new JwtSecurityToken(
             issuer: _configuration["Jwt:Issuer"] ?? "CrewTraining",

@@ -19,6 +19,7 @@ public class AppDbContext : DbContext, IAppDbContext
     public DbSet<DepartmentType> DepartmentTypes => Set<DepartmentType>();
     public DbSet<TrainingRule> TrainingRules => Set<TrainingRule>();
     public DbSet<TrainingTopic> TrainingTopics => Set<TrainingTopic>();
+    public DbSet<Role> Roles => Set<Role>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

@@ -6,7 +6,6 @@
 @using Microsoft.AspNetCore.Http
 @inject IHttpContextAccessor HttpContextAccessor
 
-<!-- Модальное окно: продолжить тренировку -->
 <div id="resumeModal" class="modal" tabindex="-1"
      style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.5); z-index:1000;">
     <div class="modal-dialog" style="margin: 10% auto; max-width: 500px;">
@@ -82,6 +81,7 @@
         let sessionId = null;
         let activeSessionData = null;
         const authToken = '@HttpContextAccessor.HttpContext?.Session.GetString("JwtToken") ?? ""';
+        const userId = '@HttpContextAccessor.HttpContext?.Session.GetString("UserId") ?? ""';
 
         async function loadTopics() {
             try {
@@ -94,26 +94,19 @@
                 topics.forEach(t => {
                     select.innerHTML += `<option value="${t.title}" data-id="${t.id}">${t.title}</option>`;
                 });
-            } catch (e) {
-                console.error('Ошибка загрузки тем:', e);
-            }
+            } catch (e) { }
         }
 
         async function checkActiveSession() {
-            // Проверяем параметр resume в URL
             const urlParams = new URLSearchParams(window.location.search);
             const resumeId = urlParams.get('resume');
-            if (resumeId) {
-                await loadSessionMessages(resumeId);
-                return;
-            }
+            if (resumeId) { await loadSessionMessages(resumeId); return; }
 
             try {
-                const res = await fetch('https://localhost:7238/api/training/active-session/00000000-0000-0000-0000-000000000001', {
+                const res = await fetch('https://localhost:7238/api/training/active-session/' + userId, {
                     headers: { 'Authorization': 'Bearer ' + authToken }
                 });
                 const data = await res.json();
-
                 if (data.hasActive) {
                     activeSessionData = data;
                     document.getElementById('resumeModal').style.display = 'block';
@@ -123,55 +116,40 @@
 
         async function loadSessionMessages(sid) {
             try {
-                const res = await fetch('https://localhost:7238/api/training/history/00000000-0000-0000-0000-000000000001', {
+                const res = await fetch('https://localhost:7238/api/training/history/' + userId, {
                     headers: { 'Authorization': 'Bearer ' + authToken }
                 });
                 const sessions = await res.json();
                 const session = sessions.find(s => s.id === sid);
-
                 if (session) {
                     sessionId = session.id;
                     document.getElementById('newSessionForm').style.display = 'none';
                     document.getElementById('chatContainer').style.display = 'block';
                     document.getElementById('btnComplete').disabled = session.status !== 'Completed';
-
                     document.getElementById('chatMessages').innerHTML = '';
                     if (session.messages) {
                         session.messages.forEach(m => {
-                            if (m.role === 'AiPassenger') {
-                                addMessage('passenger', m.content);
-                            } else if (m.role === 'UserCrew') {
-                                addMessage('crew', m.content);
-                            }
+                            if (m.role === 'AiPassenger') addMessage('passenger', m.content);
+                            else if (m.role === 'UserCrew') addMessage('crew', m.content);
                         });
                     }
                 }
             } catch (e) { }
         }
 
-        function dismissResume() {
-            document.getElementById('resumeModal').style.display = 'none';
-            activeSessionData = null;
-        }
-
+        function dismissResume() { document.getElementById('resumeModal').style.display = 'none'; activeSessionData = null; }
         function resumeTraining() {
-            const data = activeSessionData;
-            activeSessionData = null;
+            const data = activeSessionData; activeSessionData = null;
             document.getElementById('resumeModal').style.display = 'none';
-
             sessionId = data.id;
             document.getElementById('newSessionForm').style.display = 'none';
             document.getElementById('chatContainer').style.display = 'block';
             document.getElementById('btnComplete').disabled = false;
-
             document.getElementById('chatMessages').innerHTML = '';
             if (data.messages) {
                 data.messages.forEach(m => {
-                    if (m.role === 'AiPassenger') {
-                        addMessage('passenger', m.content);
-                    } else if (m.role === 'UserCrew') {
-                        addMessage('crew', m.content);
-                    }
+                    if (m.role === 'AiPassenger') addMessage('passenger', m.content);
+                    else if (m.role === 'UserCrew') addMessage('crew', m.content);
                 });
             }
         }
@@ -186,9 +164,7 @@
                 document.getElementById('btnComplete').disabled = true;
                 sessionId = null;
                 form.style.display = 'block';
-            } else {
-                form.style.display = 'none';
-            }
+            } else { form.style.display = 'none'; }
         }
 
         async function generateScenario() {
@@ -196,105 +172,61 @@
             document.getElementById('chatContainer').style.display = 'none';
             document.getElementById('userResponse').disabled = false;
             sessionId = null;
-
             const select = document.getElementById('topicSelect');
             const topic = select.value;
-            if (!topic) {
-                alert('Выберите тему сценария');
-                return;
-            }
+            if (!topic) { alert('Выберите тему сценария'); return; }
             const topicId = select.options[select.selectedIndex].dataset.id;
             const difficulty = document.getElementById('difficultySelect').value;
-
             document.getElementById('newSessionForm').style.display = 'none';
             document.getElementById('generatingBlock').style.display = 'block';
 
             try {
                 const res = await fetch('https://localhost:7238/api/training/generate-scenario', {
                     method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'Authorization': 'Bearer ' + authToken
-                    },
-                    body: JSON.stringify({
-                        userId: '00000000-0000-0000-0000-000000000001',
-                        topic: topic,
-                        topicId: topicId,
-                        difficulty: parseInt(difficulty)
-                    })
+                    headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + authToken },
+                    body: JSON.stringify({ userId, topic, topicId, difficulty: parseInt(difficulty) })
                 });
-
                 const data = await res.json();
                 sessionId = data.sessionId;
-
                 document.getElementById('generatingBlock').style.display = 'none';
                 document.getElementById('chatContainer').style.display = 'block';
                 document.getElementById('btnComplete').disabled = false;
-
                 addMessage('passenger', data.passengerFirstPhrase);
-            } catch (e) {
-                alert('Ошибка генерации');
-                document.getElementById('generatingBlock').style.display = 'none';
-                document.getElementById('newSessionForm').style.display = 'block';
-            }
+            } catch (e) { alert('Ошибка генерации'); document.getElementById('generatingBlock').style.display = 'none'; document.getElementById('newSessionForm').style.display = 'block'; }
         }
 
         async function submitResponse() {
             const input = document.getElementById('userResponse');
             const text = input.value.trim();
             if (!text || !sessionId) return;
-
             input.value = '';
             addMessage('crew', text);
             showThinking();
-
             try {
                 const res = await fetch('https://localhost:7238/api/training/submit-response', {
                     method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'Authorization': 'Bearer ' + authToken
-                    },
+                    headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + authToken },
                     body: JSON.stringify({ sessionId, userResponse: text })
                 });
-
                 const data = await res.json();
                 removeThinking();
-
                 const eval = data.evaluation;
                 addEvaluation(eval.total_score, eval.criteria, eval.strengths[0], eval.rules_violated);
-
-                if (data.nextPassengerPhrase) {
-                    addMessage('passenger', data.nextPassengerPhrase);
-                }
-
-                if (data.isCompleted) {
-                    completeTraining(data);
-                }
-            } catch (e) {
-                removeThinking();
-                alert('Ошибка отправки');
-            }
+                if (data.nextPassengerPhrase) addMessage('passenger', data.nextPassengerPhrase);
+                if (data.isCompleted) completeTraining(data);
+            } catch (e) { removeThinking(); alert('Ошибка отправки'); }
         }
 
         function completeTraining(data) {
             sessionId = null;
             document.getElementById('btnComplete').disabled = true;
             document.getElementById('userResponse').disabled = true;
-
             const msg = document.createElement('div');
             msg.className = 'message evaluation';
             msg.style.cssText = 'background:#E8F5E9;border:2px solid #4CAF50;max-width:100%;font-size:15px;border-radius:8px;';
-            msg.innerHTML = `
-                                <div class="message-role">✅ Тренировка завершена</div>
-                                <div class="message-text">
-                                    <strong>${data.completedMessage}</strong><br>
-                                    <small>Итоговый балл: ${data.evaluation.total_score}/100</small>
-                                </div>
-                            `;
+            msg.innerHTML = `<div class="message-role">✅ Тренировка завершена</div><div class="message-text"><strong>${data.completedMessage}</strong><br><small>Итоговый балл: ${data.evaluation.total_score}/100</small></div>`;
             document.getElementById('chatMessages').appendChild(msg);
             document.getElementById('chatMessages').scrollTop = document.getElementById('chatMessages').scrollHeight;
-
             document.getElementById('newSessionForm').style.display = 'block';
         }
 
@@ -305,26 +237,16 @@
             div.id = 'thinkingBlock';
             div.innerHTML = '<div class="message-role">🤖 AI</div>AI анализирует ответ<span id="dots">...</span>';
             document.getElementById('chatMessages').appendChild(div);
-
             let dots = 0;
-            window.dotsInterval = setInterval(() => {
-                dots = (dots + 1) % 4;
-                document.getElementById('dots').textContent = '.'.repeat(dots);
-            }, 500);
+            window.dotsInterval = setInterval(() => { dots = (dots + 1) % 4; document.getElementById('dots').textContent = '.'.repeat(dots); }, 500);
         }
 
-        function removeThinking() {
-            clearInterval(window.dotsInterval);
-            document.getElementById('thinkingBlock')?.remove();
-        }
+        function removeThinking() { clearInterval(window.dotsInterval); document.getElementById('thinkingBlock')?.remove(); }
 
         function addMessage(role, text) {
             const msg = document.createElement('div');
             msg.className = 'message ' + (role === 'passenger' ? 'passenger' : 'crew');
-            msg.innerHTML = `
-                                <div class="message-role">${role === 'passenger' ? '👤 Пассажир' : '👨‍✈️ Вы'}</div>
-                                <div class="message-text">${text}</div>
-                            `;
+            msg.innerHTML = `<div class="message-role">${role === 'passenger' ? '👤 Пассажир' : '👨‍✈️ Вы'}</div><div class="message-text">${text}</div>`;
             document.getElementById('chatMessages').appendChild(msg);
             document.getElementById('chatMessages').scrollTop = document.getElementById('chatMessages').scrollHeight;
         }
@@ -332,28 +254,15 @@
         function addEvaluation(score, criteria, strength, violations) {
             const msg = document.createElement('div');
             msg.className = 'message evaluation';
-            let vText = '';
-            if (violations && violations.length > 0) {
-                vText = '<br><span class="text-danger">⚠ Нарушения: ' + violations.join(', ') + '</span>';
-            }
-            msg.innerHTML = `
-                                <div class="message-role">🤖 Оценка AI</div>
-                                <div class="message-text">
-                                    <strong>Общий балл: ${score}/100</strong><br>
-                                    <small>Эмпатия: ${criteria.empathy} | Решение: ${criteria.problemSolving} | Правила: ${criteria.rulesCompliance} | Ясность: ${criteria.clarity}</small>
-                                    ${vText}
-                                </div>
-                            `;
+            let vText = violations && violations.length > 0 ? '<br><span class="text-danger">⚠ Нарушения: ' + violations.join(', ') + '</span>' : '';
+            msg.innerHTML = `<div class="message-role">🤖 Оценка AI</div><div class="message-text"><strong>Общий балл: ${score}/100</strong><br><small>Эмпатия: ${criteria.empathy} | Решение: ${criteria.problemSolving} | Правила: ${criteria.rulesCompliance} | Ясность: ${criteria.clarity}</small>${vText}</div>`;
             document.getElementById('chatMessages').appendChild(msg);
             document.getElementById('chatMessages').scrollTop = document.getElementById('chatMessages').scrollHeight;
         }
 
         async function completeSession() {
             if (!sessionId) return;
-            await fetch('https://localhost:7238/api/training/' + sessionId + '/complete', {
-                method: 'POST',
-                headers: { 'Authorization': 'Bearer ' + authToken }
-            });
+            await fetch('https://localhost:7238/api/training/' + sessionId + '/complete', { method: 'POST', headers: { 'Authorization': 'Bearer ' + authToken } });
             sessionId = null;
             document.getElementById('btnComplete').disabled = true;
             document.getElementById('userResponse').disabled = true;

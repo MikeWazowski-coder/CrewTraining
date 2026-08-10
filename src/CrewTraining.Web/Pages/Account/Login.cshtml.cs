@@ -34,12 +34,17 @@ public class LoginModel : PageModel
             var content = await response.Content.ReadAsStringAsync();
             var result = JsonDocument.Parse(content).RootElement;
             var token = result.GetProperty("token").GetString();
+            var userId = result.GetProperty("userId").GetString();
+            var role = result.GetProperty("role").GetString();
+            var startPage = result.GetProperty("startPage").GetString();
 
             HttpContext.Session.SetString("UserLogin", Login);
             HttpContext.Session.SetString("JwtToken", token ?? "");
+            HttpContext.Session.SetString("UserId", userId ?? "");
+            HttpContext.Session.SetString("UserRole", role ?? "crew_member");
             HttpContext.Session.SetString("LoginTime", DateTime.UtcNow.ToString());
 
-            return RedirectToPage("/Training");
+            return Redirect(startPage ?? "/Training");
         }
 
         ErrorMessage = "Неверный логин или пароль";
