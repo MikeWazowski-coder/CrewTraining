@@ -78,10 +78,11 @@
 
 @section Scripts {
     <script>
+        var authToken = '@(HttpContextAccessor.HttpContext?.Session.GetString("JwtToken") ?? "")';
+        var userId = '@(HttpContextAccessor.HttpContext?.Session.GetString("UserId") ?? "")';
+
         let sessionId = null;
         let activeSessionData = null;
-        const authToken = '@HttpContextAccessor.HttpContext?.Session.GetString("JwtToken") ?? ""';
-        const userId = '@HttpContextAccessor.HttpContext?.Session.GetString("UserId") ?? ""';
 
         async function loadTopics() {
             try {
@@ -224,7 +225,7 @@
             const msg = document.createElement('div');
             msg.className = 'message evaluation';
             msg.style.cssText = 'background:#E8F5E9;border:2px solid #4CAF50;max-width:100%;font-size:15px;border-radius:8px;';
-            msg.innerHTML = `<div class="message-role">✅ Тренировка завершена</div><div class="message-text"><strong>${data.completedMessage}</strong><br><small>Итоговый балл: ${data.evaluation.total_score}/100</small></div>`;
+            msg.innerHTML = '<div class="message-role">✅ Тренировка завершена</div><div class="message-text"><strong>' + data.completedMessage + '</strong><br><small>Итоговый балл: ' + data.evaluation.total_score + '/100</small></div>';
             document.getElementById('chatMessages').appendChild(msg);
             document.getElementById('chatMessages').scrollTop = document.getElementById('chatMessages').scrollHeight;
             document.getElementById('newSessionForm').style.display = 'block';
@@ -246,7 +247,7 @@
         function addMessage(role, text) {
             const msg = document.createElement('div');
             msg.className = 'message ' + (role === 'passenger' ? 'passenger' : 'crew');
-            msg.innerHTML = `<div class="message-role">${role === 'passenger' ? '👤 Пассажир' : '👨‍✈️ Вы'}</div><div class="message-text">${text}</div>`;
+            msg.innerHTML = '<div class="message-role">' + (role === 'passenger' ? '👤 Пассажир' : '👨‍✈️ Вы') + '</div><div class="message-text">' + text + '</div>';
             document.getElementById('chatMessages').appendChild(msg);
             document.getElementById('chatMessages').scrollTop = document.getElementById('chatMessages').scrollHeight;
         }
@@ -254,8 +255,8 @@
         function addEvaluation(score, criteria, strength, violations) {
             const msg = document.createElement('div');
             msg.className = 'message evaluation';
-            let vText = violations && violations.length > 0 ? '<br><span class="text-danger">⚠ Нарушения: ' + violations.join(', ') + '</span>' : '';
-            msg.innerHTML = `<div class="message-role">🤖 Оценка AI</div><div class="message-text"><strong>Общий балл: ${score}/100</strong><br><small>Эмпатия: ${criteria.empathy} | Решение: ${criteria.problemSolving} | Правила: ${criteria.rulesCompliance} | Ясность: ${criteria.clarity}</small>${vText}</div>`;
+            var vText = violations && violations.length > 0 ? '<br><span class="text-danger">⚠ Нарушения: ' + violations.join(', ') + '</span>' : '';
+            msg.innerHTML = '<div class="message-role">🤖 Оценка AI</div><div class="message-text"><strong>Общий балл: ' + score + '/100</strong><br><small>Эмпатия: ' + criteria.empathy + ' | Решение: ' + criteria.problemSolving + ' | Правила: ' + criteria.rulesCompliance + ' | Ясность: ' + criteria.clarity + '</small>' + vText + '</div>';
             document.getElementById('chatMessages').appendChild(msg);
             document.getElementById('chatMessages').scrollTop = document.getElementById('chatMessages').scrollHeight;
         }

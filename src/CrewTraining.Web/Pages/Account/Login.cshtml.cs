@@ -37,11 +37,15 @@ public class LoginModel : PageModel
             var userId = result.GetProperty("userId").GetString();
             var role = result.GetProperty("role").GetString();
             var startPage = result.GetProperty("startPage").GetString();
+            var firstName = result.GetProperty("firstName").GetString();
+            var lastName = result.GetProperty("lastName").GetString();
 
             HttpContext.Session.SetString("UserLogin", Login);
             HttpContext.Session.SetString("JwtToken", token ?? "");
             HttpContext.Session.SetString("UserId", userId ?? "");
             HttpContext.Session.SetString("UserRole", role ?? "crew_member");
+            HttpContext.Session.SetString("UserFirstName", firstName ?? "");
+            HttpContext.Session.SetString("UserLastName", lastName ?? "");
             HttpContext.Session.SetString("LoginTime", DateTime.UtcNow.ToString());
 
             return Redirect(startPage ?? "/Training");

@@ -1,0 +1,110 @@
+@page "/instructor/profile"
+@model CrewTraining.Web.Pages.Instructor.ProfileModel
+@{
+    ViewData["Title"] = "Профиль инструктора";
+}
+@using Microsoft.AspNetCore.Http
+@inject IHttpContextAccessor HttpContextAccessor
+
+<h3>👤 Профиль инструктора</h3>
+
+<div class="row">
+    <div class="col-md-6">
+        <div class="card mb-3">
+            <div class="card-body">
+                <h5>@HttpContextAccessor.HttpContext?.Session.GetString("UserLastName") @HttpContextAccessor.HttpContext?.Session.GetString("UserFirstName")</h5>
+                <p class="text-muted">Инструктор</p>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-6">
+        <div class="card">
+            <div class="card-body">
+                <h5>Добавить бортпроводника</h5>
+                <div id="addUserMessage"></div>
+                <div class="mb-3">
+                    <label class="form-label">Логин *</label>
+                    <input type="text" class="form-control" id="newLogin" placeholder="например: ivanov_ii" />
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">Фамилия *</label>
+                    <input type="text" class="form-control" id="lastName" />
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">Имя *</label>
+                    <input type="text" class="form-control" id="firstName" />
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">Отчество</label>
+                    <input type="text" class="form-control" id="middleName" />
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">Email *</label>
+                    <input type="email" class="form-control" id="email" />
+                </div>
+                <button class="btn btn-primary w-100" onclick="createUser()">Создать бортпроводника</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div id="successModal" class="modal" tabindex="-1" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.5); z-index:1000;">
+    <div class="modal-dialog" style="margin: 10% auto; max-width: 500px;">
+        <div class="modal-content" style="border-radius: 12px;">
+            <div class="modal-header" style="border-bottom: 2px solid #4CAF50;">
+                <h5 style="color: #2E7D32;">✅ Бортпроводник создан</h5>
+            </div>
+            <div class="modal-body" id="successBody"></div>
+            <div class="modal-footer">
+                <button class="btn btn-primary" onclick="document.getElementById('successModal').style.display='none'">OK</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+var authToken = '@(HttpContextAccessor.HttpContext?.Session.GetString("JwtToken") ?? "")';
+var userId = '@(HttpContextAccessor.HttpContext?.Session.GetString("UserId") ?? "")';
+
+async function createUser() {
+    var login = document.getElementById('newLogin').value.trim();
+    var lastName = document.getElementById('lastName').value.trim();
+    var firstName = document.getElementById('firstName').value.trim();
+    var middleName = document.getElementById('middleName').value.trim();
+    var email = document.getElementById('email').value.trim();
+
+    if (!login || !lastName || !firstName || !email) {
+        document.getElementById('addUserMessage').innerHTML = '<div class="alert alert-warning">Заполните обязательные поля (логин, фамилия, имя, email)</div>';
+        return;
+    }
+
+    try {
+        var res = await fetch('https://localhost:7238/api/users/create', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + authToken },
+            body: JSON.stringify({ login: login, firstName, lastName, middleName, email, role: 'crew_member', createdByUserId: userId })
+        });
+        if (res.ok) {
+            var data = await res.json();
+            document.getElementById('successBody').innerHTML =
+                '<p><strong>' + data.lastName + ' ' + data.firstName + '</strong> успешно добавлен(а).</p>' +
+                '<p><strong>Логин:</strong> ' + data.login + '</p>' +
+                '<p><strong>Пароль:</strong> <span style="background:#FFF3CD;padding:4px 8px;border-radius:4px;">' + data.password + '</span></p>' +
+                '<p class="text-muted">Сохраните пароль — он больше не будет показан.</p>';
+            document.getElementById('successModal').style.display = 'block';
+            document.getElementById('newLogin').value = '';
+            document.getElementById('lastName').value = '';
+            document.getElementById('firstName').value = '';
+            document.getElementById('middleName').value = '';
+            document.getElementById('email').value = '';
+        } else {
+            var err = await res.json();
+            document.getElementById('addUserMessage').innerHTML = '<div class="alert alert-danger">' + err.message + '</div>';
+        }
+    } catch(e) {
+        document.getElementById('addUserMessage').innerHTML = '<div class="alert alert-danger">Ошибка</div>';
+    }
+}
+</script>
+}
