@@ -3,5 +3,141 @@
 @{
     ViewData["Title"] = "Панель инструктора";
 }
-<h3>👨‍🏫 Панель инструктора</h3>
-<p>Здесь будет сводка по вашим бортпроводникам.</p>
+@using Microsoft.AspNetCore.Http
+@inject IHttpContextAccessor HttpContextAccessor
+
+<h3>👨‍🏫 Мои бортпроводники</h3>
+
+<div id="statsContainer">
+    <p class="text-muted">Загрузка...</p>
+</div>
+
+<!-- Модальное окно истории -->
+<div id="historyModal" class="modal" tabindex="-1"
+     style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.5); z-index:1000;">
+    <div class="modal-dialog" style="margin: 5% auto; max-width: 900px;">
+        <div class="modal-content" style="border-radius: 12px;">
+            <div class="modal-header" style="border-bottom: 2px solid var(--aeroflot-orange);">
+                <h5 style="color: var(--aeroflot-blue);" id="historyTitle">История тренировок</h5>
+                <button class="btn-close" onclick="closeHistory()"></button>
+            </div>
+            <div class="modal-body" id="historyBody" style="max-height: 60vh; overflow-y: auto;">
+                <p class="text-muted">Загрузка...</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        var authToken = '@(HttpContextAccessor.HttpContext?.Session.GetString("JwtToken") ?? "")';
+        var userId = '@(HttpContextAccessor.HttpContext?.Session.GetString("UserId") ?? "")';
+
+        async function loadStats() {
+            try {
+                var res = await fetch('https://localhost:7238/api/training/instructor-stats/' + userId, {
+                    headers: { 'Authorization': 'Bearer ' + authToken }
+                });
+                var crew = await res.json();
+
+                if (crew.length === 0) {
+                    document.getElementById('statsContainer').innerHTML = '<div class="text-center py-5"><h5 class="text-muted">У вас пока нет бортпроводников</h5></div>';
+                    return;
+                }
+
+                var html = '<div class="table-responsive"><table class="table table-hover"><thead><tr>';
+                html += '<th>Бортпроводник</th><th>Тренировок</th><th>Завершено</th><th>Средний балл</th><th>Последняя тренировка</th><th></th>';
+                html += '</tr></thead><tbody>';
+
+                crew.forEach(function (c) {
+                    var name = c.lastName + ' ' + c.firstName;
+                    var avgScore = c.averageScore > 0 ? c.averageScore : '—';
+                    var lastDate = c.lastTrainingDate ? new Date(c.lastTrainingDate).toLocaleDateString('ru-RU') : '—';
+
+                    var scoreColor = c.averageScore >= 75 ? 'text-success' : c.averageScore >= 50 ? 'text-warning' : 'text-danger';
+                    var avgDisplay = c.averageScore > 0 ? '<span class="' + scoreColor + '"><strong>' + c.averageScore.toFixed(2) + '</strong></span>' : '—';
+
+                    html += '<tr>';
+                    html += '<td><strong>' + name + '</strong><br><small class="text-muted">' + (c.login || '') + '</small></td>';
+                    html += '<td>' + c.totalTrainings + '</td>';
+                    html += '<td>' + c.completedTrainings + '</td>';
+                    html += '<td>' + avgDisplay + '</td>';
+                    html += '<td>' + lastDate + '</td>';
+                    html += '<td><button class="btn btn-outline-primary btn-sm" onclick="showHistory(\'' + c.id + '\', \'' + name + '\')">Подробнее</button></td>';
+                    html += '</tr>';
+                });
+
+                html += '</tbody></table></div>';
+                document.getElementById('statsContainer').innerHTML = html;
+            } catch (e) {
+                document.getElementById('statsContainer').innerHTML = '<div class="alert alert-danger">Ошибка загрузки</div>';
+            }
+        }
+
+        async function showHistory(crewId, crewName) {
+            document.getElementById('historyTitle').textContent = 'История: ' + crewName;
+            document.getElementById('historyBody').innerHTML = '<p class="text-muted">Загрузка...</p>';
+            document.getElementById('historyModal').style.display = 'block';
+
+            try {
+                var res = await fetch('https://localhost:7238/api/training/history/' + crewId, {
+                    headers: { 'Authorization': 'Bearer ' + authToken }
+                });
+                var sessions = await res.json();
+
+                if (sessions.length === 0) {
+                    document.getElementById('historyBody').innerHTML = '<div class="text-center py-3"><h6 class="text-muted">Нет завершённых тренировок</h6></div>';
+                    return;
+                }
+
+                var html = '<div style="max-height:55vh;overflow-y:auto;padding-right:8px;">';
+
+                sessions.forEach(function (s) {
+                    var date = new Date(s.createdAt).toLocaleString('ru-RU');
+                    var status = s.status === 'Completed' ? '✅' : '🔄';
+                    var score = s.score != null ? s.score + '/' + s.maxScore : '—';
+                    var topic = s.topicTitle || 'Без темы';
+
+                    html += '<div class="card mb-2"><div class="card-body py-2">';
+                    html += '<strong>' + topic + '</strong> ';
+                    html += '<small class="text-muted">' + date + ' | ' + status + ' | Балл: ' + score + '</small>';
+
+                    if (s.messages && s.messages.length > 0) {
+                        html += '<div class="mt-2" style="font-size:13px;">';
+                        s.messages.forEach(function (m) {
+                            if (m.role === 'AiPassenger') {
+                                html += '<div class="message passenger" style="padding:4px 8px;margin:2px 0;"><small>👤 ' + m.content + '</small></div>';
+                            } else if (m.role === 'UserCrew') {
+                                html += '<div class="message crew" style="padding:4px 8px;margin:2px 0;"><small>👨‍✈️ ' + m.content + '</small></div>';
+                            } else if (m.role === 'AiJudge' && m.aiAnalysis) {
+                                try {
+                                    var analysis = JSON.parse(m.aiAnalysis);
+                                    html += '<div class="message evaluation" style="padding:4px 8px;margin:2px 0;font-size:12px;">';
+                                    html += '🤖 <strong>' + analysis.total_score + '/100</strong> ';
+                                    html += 'Э:' + (analysis.criteria?.empathy || '—') + ' Р:' + (analysis.criteria?.problem_solving || '—') + ' П:' + (analysis.criteria?.rules_compliance || '—') + ' Я:' + (analysis.criteria?.clarity || '—');
+                                    if (analysis.rules_violated && analysis.rules_violated.length > 0) {
+                                        html += ' <span class="text-danger">⚠ ' + analysis.rules_violated.join(', ') + '</span>';
+                                    }
+                                    html += '</div>';
+                                } catch (e) { }
+                            }
+                        });
+                        html += '</div>';
+                    }
+                    html += '</div></div>';
+                });
+
+                html += '</div>';
+                document.getElementById('historyBody').innerHTML = html;
+            } catch (e) {
+                document.getElementById('historyBody').innerHTML = '<div class="alert alert-danger">Ошибка загрузки</div>';
+            }
+        }
+
+        function closeHistory() {
+            document.getElementById('historyModal').style.display = 'none';
+        }
+
+        loadStats();
+    </script>
+}
