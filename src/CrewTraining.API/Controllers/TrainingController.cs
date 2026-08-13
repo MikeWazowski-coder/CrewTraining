@@ -168,18 +168,35 @@ public class TrainingController : ControllerBase
     [HttpGet("history/{userId}")]
     public async Task<IActionResult> GetHistory(Guid userId)
     {
-        var sessions = await _dbContext.TrainingSessions.Where(s => s.UserId == userId).OrderByDescending(s => s.CreatedAt).Take(50)
+        var sessions = await _dbContext.TrainingSessions
+            .Where(s => s.UserId == userId)
+            .OrderByDescending(s => s.CreatedAt)
+            .Take(50)
             .Select(s => new
             {
                 s.Id,
                 Status = s.Status.ToString(),
                 s.Score,
                 s.MaxScore,
+                s.CurrentStep,
+                s.TotalSteps,
                 s.CreatedAt,
                 s.CompletedAt,
+                TopicId = s.TopicId,
                 TopicTitle = s.Topic != null ? s.Topic.Title : null,
-                Messages = _dbContext.SessionMessages.Where(m => m.SessionId == s.Id).OrderBy(m => m.CreatedAt).Select(m => new { Role = m.Role.ToString(), m.Content, m.AiAnalysis }).ToList()
-            }).ToListAsync();
+                Messages = _dbContext.SessionMessages
+                    .Where(m => m.SessionId == s.Id)
+                    .OrderBy(m => m.CreatedAt)
+                    .Select(m => new
+                    {
+                        Role = m.Role.ToString(),
+                        m.Content,
+                        m.AiAnalysis
+                    })
+                    .ToList()
+            })
+            .ToListAsync();
+
         return Ok(sessions);
     }
 
@@ -200,18 +217,34 @@ public class TrainingController : ControllerBase
     }
 
     [HttpGet("instructor-stats/{instructorId}")]
-    public async Task<IActionResult> GetInstructorStats(Guid instructorId)
+    public async Task<IActionResult> GetInstructorStats(Guid instructorId, [FromQuery] Guid? topicId)
     {
-        var crewMembers = await _dbContext.Users.Where(u => u.InstructorId == instructorId && u.IsActive).ToListAsync();
+        var crewMembers = await _dbContext.Users
+            .Where(u => u.InstructorId == instructorId && u.IsActive)
+            .ToListAsync();
+
+        // Все активные темы
+        var allTopics = await _dbContext.TrainingTopics
+            .Where(t => t.IsActive)
+            .OrderBy(t => t.SortOrder)
+            .Select(t => new { TopicId = t.Id, TopicTitle = t.Title })
+            .ToListAsync();
 
         var result = new List<object>();
         foreach (var u in crewMembers)
         {
-            var completed = await _dbContext.TrainingSessions
-                .Where(s => s.UserId == u.Id && s.Status == SessionStatus.Completed && s.Score != null && s.Score > 0)
-                .ToListAsync();
+            var completedQuery = _dbContext.TrainingSessions
+                .Where(s => s.UserId == u.Id && s.Status == SessionStatus.Completed && s.Score != null && s.Score > 0);
 
+            if (topicId.HasValue)
+                completedQuery = completedQuery.Where(s => s.TopicId == topicId);
+
+            var completed = await completedQuery.ToListAsync();
             var avgScore = completed.Any() ? Math.Round(completed.Average(s => s.Score!.Value), 2) : 0;
+
+            var totalQuery = _dbContext.TrainingSessions.Where(s => s.UserId == u.Id);
+            if (topicId.HasValue)
+                totalQuery = totalQuery.Where(s => s.TopicId == topicId);
 
             result.Add(new
             {
@@ -219,14 +252,18 @@ public class TrainingController : ControllerBase
                 u.Login,
                 u.FirstName,
                 u.LastName,
-                TotalTrainings = await _dbContext.TrainingSessions.CountAsync(s => s.UserId == u.Id),
+                TotalTrainings = await totalQuery.CountAsync(),
                 CompletedTrainings = completed.Count,
                 AverageScore = avgScore,
-                LastTrainingDate = await _dbContext.TrainingSessions.Where(s => s.UserId == u.Id).OrderByDescending(s => s.CreatedAt).Select(s => (DateTime?)s.CreatedAt).FirstOrDefaultAsync()
+                LastTrainingDate = await _dbContext.TrainingSessions
+                    .Where(s => s.UserId == u.Id && (topicId == null || s.TopicId == topicId))
+                    .OrderByDescending(s => s.CreatedAt)
+                    .Select(s => (DateTime?)s.CreatedAt)
+                    .FirstOrDefaultAsync()
             });
         }
 
-        return Ok(result);
+        return Ok(new { Topics = allTopics, CrewMembers = result });
     }
 }
 
