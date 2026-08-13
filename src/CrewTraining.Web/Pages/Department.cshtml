@@ -3,5 +3,145 @@
 @{
     ViewData["Title"] = "Панель отделения";
 }
+@using Microsoft.AspNetCore.Http
+@inject IHttpContextAccessor HttpContextAccessor
+
 <h3>🏢 Панель отделения</h3>
-<p>Здесь будет информация по вашему отделению.</p>
+
+<!-- Общие показатели -->
+<div class="row mb-4" id="summaryCards">
+    <div class="col-md-3"><div class="card bg-light"><div class="card-body text-center"><h2 id="totalCrew">—</h2><small>Бортпроводников</small></div></div></div>
+    <div class="col-md-3"><div class="card bg-light"><div class="card-body text-center"><h2 id="totalInstructors">—</h2><small>Инструкторов</small></div></div></div>
+    <div class="col-md-3"><div class="card bg-light"><div class="card-body text-center"><h2 id="totalTrainings">—</h2><small>Тренировок</small></div></div></div>
+    <div class="col-md-3"><div class="card bg-light"><div class="card-body text-center"><h2 id="avgScore">—</h2><small>Средний балл</small></div></div></div>
+</div>
+
+<!-- Фильтр по темам -->
+<div class="card mb-4">
+    <div class="card-body">
+        <div class="row">
+            <div class="col-md-6">
+                <label class="form-label">Фильтр по теме</label>
+                <select class="form-select" id="topicFilter" onchange="filterByTopic()">
+                    <option value="">Все темы</option>
+                </select>
+            </div>
+            <div class="col-md-6 d-flex align-items-end">
+                <button class="btn btn-outline-primary" onclick="resetFilter()">Сбросить</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Таблица инструкторов -->
+<div id="instructorsContainer">
+    <p class="text-muted">Загрузка...</p>
+</div>
+
+@section Scripts {
+<script>
+var authToken = '@(HttpContextAccessor.HttpContext?.Session.GetString("JwtToken") ?? "")';
+var userId = '@(HttpContextAccessor.HttpContext?.Session.GetString("UserId") ?? "")';
+var currentTopic = '';
+
+async function loadDepartmentStats() {
+    try {
+        var res = await fetch('https://localhost:7238/api/department/stats/' + userId, {
+            headers: { 'Authorization': 'Bearer ' + authToken }
+        });
+        var data = await res.json();
+
+        document.getElementById('totalCrew').textContent = data.totalCrew;
+        document.getElementById('totalInstructors').textContent = data.totalInstructors;
+        document.getElementById('totalTrainings').textContent = data.totalTrainings;
+        document.getElementById('avgScore').textContent = data.averageScore;
+
+        var select = document.getElementById('topicFilter');
+        select.innerHTML = '<option value="">Все темы</option>';
+        data.topics.forEach(function(t) {
+            select.innerHTML += '<option value="' + t.topicId + '">' + t.topicTitle + '</option>';
+        });
+
+        renderInstructors(data.instructors);
+    } catch(e) {
+        document.getElementById('instructorsContainer').innerHTML = '<div class="alert alert-danger">Ошибка загрузки</div>';
+    }
+}
+
+async function filterByTopic() {
+    var topicId = document.getElementById('topicFilter').value;
+    currentTopic = topicId;
+
+    try {
+        var url = 'https://localhost:7238/api/department/stats/' + userId;
+        if (topicId) url += '?topicId=' + topicId;
+        var res = await fetch(url, { headers: { 'Authorization': 'Bearer ' + authToken } });
+        var data = await res.json();
+        renderInstructors(data.instructors);
+    } catch(e) {}
+}
+
+function resetFilter() {
+    document.getElementById('topicFilter').value = '';
+    filterByTopic();
+}
+
+function renderInstructors(instructors) {
+    if (!instructors || instructors.length === 0) {
+        document.getElementById('instructorsContainer').innerHTML = '<div class="text-center py-4"><h5 class="text-muted">Нет данных</h5></div>';
+        return;
+    }
+
+    var html = '<div class="table-responsive"><table class="table table-hover"><thead><tr>';
+    html += '<th>Инструктор</th><th>Бортпроводников</th><th>Тренировок</th><th>Средний балл</th><th>Лучший</th><th>Худший</th><th></th>';
+    html += '</tr></thead><tbody>';
+
+    instructors.forEach(function(i) {
+        var scoreColor = i.averageScore >= 75 ? 'text-success' : i.averageScore >= 50 ? 'text-warning' : 'text-danger';
+        html += '<tr>';
+        html += '<td><strong>' + i.lastName + ' ' + i.firstName + '</strong><br><small class="text-muted">' + i.login + '</small></td>';
+        html += '<td>' + i.crewCount + '</td>';
+        html += '<td>' + i.totalTrainings + '</td>';
+        html += '<td class="' + scoreColor + '"><strong>' + i.averageScore + '</strong></td>';
+        html += '<td>' + (i.bestScore > 0 ? i.bestScore : '—') + '</td>';
+        html += '<td>' + (i.worstScore > 0 ? i.worstScore : '—') + '</td>';
+        html += '<td><button class="btn btn-outline-primary btn-sm" onclick="toggleCrew(\'' + i.id + '\', this)">Раскрыть</button></td>';
+        html += '</tr>';
+        html += '<tr id="crew_' + i.id + '" style="display:none;"><td colspan="7"><div class="p-2" id="crewContent_' + i.id + '">Загрузка...</div></td></tr>';
+    });
+
+    html += '</tbody></table></div>';
+    document.getElementById('instructorsContainer').innerHTML = html;
+}
+
+async function toggleCrew(instructorId, btn) {
+    var row = document.getElementById('crew_' + instructorId);
+    if (row.style.display === 'none') {
+        row.style.display = 'table-row';
+        btn.textContent = 'Скрыть';
+        
+        try {
+            var url = 'https://localhost:7238/api/department/crew/' + instructorId;
+            if (currentTopic) url += '?topicId=' + currentTopic;
+            var res = await fetch(url, { headers: { 'Authorization': 'Bearer ' + authToken } });
+            var crew = await res.json();
+
+            var html = '<table class="table table-sm"><thead><tr><th>Бортпроводник</th><th>Тренировок</th><th>Средний балл</th></tr></thead><tbody>';
+            crew.forEach(function(c) {
+                var color = c.averageScore >= 75 ? 'text-success' : c.averageScore >= 50 ? 'text-warning' : 'text-danger';
+                html += '<tr><td>' + c.lastName + ' ' + c.firstName + '</td><td>' + c.totalTrainings + '</td><td class="' + color + '"><strong>' + c.averageScore + '</strong></td></tr>';
+            });
+            html += '</tbody></table>';
+            document.getElementById('crewContent_' + instructorId).innerHTML = html;
+        } catch(e) {
+            document.getElementById('crewContent_' + instructorId).innerHTML = 'Ошибка';
+        }
+    } else {
+        row.style.display = 'none';
+        btn.textContent = 'Раскрыть';
+    }
+}
+
+loadDepartmentStats();
+</script>
+}
