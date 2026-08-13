@@ -3,5 +3,134 @@
 @{
     ViewData["Title"] = "Панель методолога";
 }
+@using Microsoft.AspNetCore.Http
+@inject IHttpContextAccessor HttpContextAccessor
+
 <h3>📊 Панель методолога</h3>
-<p>Здесь будет инфографика по всем отделениям.</p>
+
+<!-- Сводка -->
+<div class="row mb-4" id="summaryCards">
+    <div class="col-md-3"><div class="card bg-light"><div class="card-body text-center"><h2 id="sumDepts">—</h2><small>Отделений</small></div></div></div>
+    <div class="col-md-3"><div class="card bg-light"><div class="card-body text-center"><h2 id="sumCrew">—</h2><small>Бортпроводников</small></div></div></div>
+    <div class="col-md-3"><div class="card bg-light"><div class="card-body text-center"><h2 id="sumTrainings">—</h2><small>Тренировок</small></div></div></div>
+    <div class="col-md-3"><div class="card bg-light"><div class="card-body text-center"><h2 id="sumAvg">—</h2><small>Средний балл</small></div></div></div>
+</div>
+
+<!-- Фильтр по темам -->
+<div class="card mb-3">
+    <div class="card-body">
+        <div class="row">
+            <div class="col-md-6">
+                <label class="form-label">Фильтр по теме</label>
+                <select class="form-select" id="topicFilter" onchange="filterByTopic()">
+                    <option value="">Все темы</option>
+                </select>
+            </div>
+            <div class="col-md-6 d-flex align-items-end">
+                <button class="btn btn-outline-primary" onclick="resetFilter()">Сбросить</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Таблица отделений -->
+<div id="departmentsContainer">
+    <p class="text-muted">Загрузка...</p>
+</div>
+
+<!-- График по темам -->
+<div class="card mt-4">
+    <div class="card-body">
+        <h5>📈 Средний балл по темам</h5>
+        <div id="topicChart">
+            <p class="text-muted">Загрузка...</p>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+var authToken = '@(HttpContextAccessor.HttpContext?.Session.GetString("JwtToken") ?? "")';
+
+async function loadStats() {
+    try {
+        var res = await fetch('https://localhost:7238/api/methodologist/stats', {
+            headers: { 'Authorization': 'Bearer ' + authToken }
+        });
+        var data = await res.json();
+
+        document.getElementById('sumDepts').textContent = data.summary.totalDepartments;
+        document.getElementById('sumCrew').textContent = data.summary.totalCrew;
+        document.getElementById('sumTrainings').textContent = data.summary.totalTrainings;
+        document.getElementById('sumAvg').textContent = data.summary.averageScore;
+
+        var select = document.getElementById('topicFilter');
+        select.innerHTML = '<option value="">Все темы</option>';
+        data.topics.forEach(function(t) {
+            select.innerHTML += '<option value="' + t.topicId + '">' + t.topicTitle + '</option>';
+        });
+
+        renderDepartments(data.departments);
+        renderTopicChart(data.topicStats);
+    } catch(e) {
+        document.getElementById('departmentsContainer').innerHTML = '<div class="alert alert-danger">Ошибка загрузки</div>';
+    }
+}
+
+async function filterByTopic() {
+    var topicId = document.getElementById('topicFilter').value;
+    var url = 'https://localhost:7238/api/methodologist/stats';
+    if (topicId) url += '?topicId=' + topicId;
+
+    try {
+        var res = await fetch(url, { headers: { 'Authorization': 'Bearer ' + authToken } });
+        var data = await res.json();
+        renderDepartments(data.departments);
+    } catch(e) {}
+}
+
+function resetFilter() {
+    document.getElementById('topicFilter').value = '';
+    filterByTopic();
+}
+
+function renderDepartments(depts) {
+    var html = '<div class="table-responsive"><table class="table table-hover"><thead><tr>';
+    html += '<th>Отделение</th><th>Тип</th><th>Бортпроводников</th><th>Инструкторов</th><th>Тренировок</th><th>Средний балл</th><th>Лучший</th><th>Худший</th>';
+    html += '</tr></thead><tbody>';
+
+    depts.forEach(function(d) {
+        var color = d.averageScore >= 75 ? 'text-success' : d.averageScore >= 50 ? 'text-warning' : 'text-danger';
+        html += '<tr>';
+        html += '<td><strong>' + d.departmentName + '</strong></td>';
+        html += '<td>' + d.departmentType + '</td>';
+        html += '<td>' + d.totalCrew + '</td>';
+        html += '<td>' + d.totalInstructors + '</td>';
+        html += '<td>' + d.totalTrainings + '</td>';
+        html += '<td class="' + color + '"><strong>' + d.averageScore + '</strong></td>';
+        html += '<td>' + (d.bestScore > 0 ? d.bestScore : '—') + '</td>';
+        html += '<td>' + (d.worstScore > 0 ? d.worstScore : '—') + '</td>';
+        html += '</tr>';
+    });
+
+    html += '</tbody></table></div>';
+    document.getElementById('departmentsContainer').innerHTML = html;
+}
+
+function renderTopicChart(topicStats) {
+    var html = '';
+    topicStats.forEach(function(t) {
+        var pct = Math.min(100, t.averageScore);
+        var color = t.averageScore >= 75 ? '#4CAF50' : t.averageScore >= 50 ? '#FF9800' : '#F44336';
+        html += '<div class="mb-2">';
+        html += '<div class="d-flex justify-content-between"><small>' + t.topicTitle + '</small><small><strong>' + t.averageScore + '</strong> (' + t.count + ')</small></div>';
+        html += '<div class="progress" style="height:20px;">';
+        html += '<div class="progress-bar" style="width:' + pct + '%;background:' + color + ';"></div>';
+        html += '</div></div>';
+    });
+    document.getElementById('topicChart').innerHTML = html;
+}
+
+loadStats();
+</script>
+}
