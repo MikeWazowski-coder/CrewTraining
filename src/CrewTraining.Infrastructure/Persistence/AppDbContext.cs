@@ -20,6 +20,7 @@ public class AppDbContext : DbContext, IAppDbContext
     public DbSet<TrainingRule> TrainingRules => Set<TrainingRule>();
     public DbSet<TrainingTopic> TrainingTopics => Set<TrainingTopic>();
     public DbSet<Role> Roles => Set<Role>();
+    public DbSet<Prompt> Prompts => Set<Prompt>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

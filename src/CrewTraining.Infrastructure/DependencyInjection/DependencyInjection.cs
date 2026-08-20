@@ -42,6 +42,8 @@ public static class InfrastructureServiceRegistration
         // 5. Регистрируем сервисы обработки документов
         services.AddScoped<PdfParserService>();
 
+        services.AddScoped<PromptService>();
+
         return services;
     }
 }

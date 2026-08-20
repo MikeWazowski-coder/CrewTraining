@@ -16,16 +16,19 @@ public class TrainingController : ControllerBase
     private readonly DeepSeekClient _deepSeekClient;
     private readonly RAGService _ragService;
     private readonly AppDbContext _dbContext;
+    private readonly PromptService _promptService;
     private const int MaxSteps = 5;
 
     public TrainingController(
         DeepSeekClient deepSeekClient,
         RAGService ragService,
-        AppDbContext dbContext)
+        AppDbContext dbContext,
+        PromptService promptService)
     {
         _deepSeekClient = deepSeekClient;
         _ragService = ragService;
         _dbContext = dbContext;
+        _promptService = promptService;
     }
 
     private async Task<string> GetRulesContext(string topic)
@@ -54,10 +57,11 @@ public class TrainingController : ControllerBase
         var speechContext = _ragService.BuildContextFromChunks(relevantChunks);
         var rulesContext = await GetRulesContext(topicPrompt);
 
-        var systemPrompt = @"Ты - генератор тренировочных сценариев для отработки коммуникативных навыков бортпроводников.
-" + rulesContext + @"
-" + speechContext + @"
-Правила генерации: ...";
+        var systemPrompt = await _promptService.GetPromptAsync("generate_scenario", new Dictionary<string, string>
+        {
+            ["rules_context"] = rulesContext,
+            ["speech_context"] = speechContext
+        });
 
         var userMessage = string.Format("Создай сценарий. Контекст: {0}. Сложность: {1}/5.", topicPrompt, request.Difficulty ?? 3);
 
@@ -91,37 +95,85 @@ public class TrainingController : ControllerBase
                 CreatedAt = DateTime.UtcNow
             };
             _dbContext.SessionMessages.Add(firstMessage);
+
+            // Логируем AI запрос
+            _dbContext.AiInteractions.Add(new AiInteraction
+            {
+                Id = Guid.NewGuid(),
+                SessionId = session.Id,
+                PromptType = "generate_scenario",
+                SystemPrompt = systemPrompt,
+                UserPrompt = userMessage,
+                AiResponse = cleanedResponse,
+                CreatedAt = DateTime.UtcNow
+            });
+
             await _dbContext.SaveChangesAsync();
 
             return Ok(new { sessionId = session.Id, scenario, passengerFirstPhrase = firstMessage.Content });
         }
-        catch (Exception ex) { return StatusCode(500, new { error = ex.Message }); }
+        catch (Exception ex)
+        {
+            return StatusCode(500, new { error = ex.Message });
+        }
     }
 
     [HttpPost("submit-response")]
     public async Task<IActionResult> SubmitResponse([FromBody] SubmitResponseRequest request)
     {
-        var connection = _dbContext.Database.GetDbConnection(); await connection.OpenAsync();
-        Guid sessionId; string generatedSituation; int currentStep;
+        var connection = _dbContext.Database.GetDbConnection();
+        await connection.OpenAsync();
+        Guid sessionId;
+        string generatedSituation;
+        int currentStep;
 
         await using (var cmd = connection.CreateCommand())
         {
             cmd.CommandText = "SELECT id, generated_situation, current_step FROM training_sessions WHERE id = @id";
             cmd.Parameters.Add(new NpgsqlParameter("@id", request.SessionId));
             await using var reader = await cmd.ExecuteReaderAsync();
-            if (await reader.ReadAsync()) { sessionId = reader.GetGuid(0); generatedSituation = reader.GetString(1); currentStep = reader.GetInt32(2); }
-            else { await connection.CloseAsync(); return NotFound("Сессия не найдена"); }
+            if (await reader.ReadAsync())
+            {
+                sessionId = reader.GetGuid(0);
+                generatedSituation = reader.GetString(1);
+                currentStep = reader.GetInt32(2);
+            }
+            else
+            {
+                await connection.CloseAsync();
+                return NotFound("Сессия не найдена");
+            }
         }
         await connection.CloseAsync();
 
-        var messages = await _dbContext.SessionMessages.Where(m => m.SessionId == request.SessionId).OrderBy(m => m.CreatedAt).ToListAsync();
+        // Получаем тему сессии
+        var sessionInfo = await _dbContext.TrainingSessions
+            .Include(s => s.Topic)
+            .FirstOrDefaultAsync(s => s.Id == sessionId);
+        var topicTitle = sessionInfo?.Topic?.Title ?? "";
+
+        var messages = await _dbContext.SessionMessages
+            .Where(m => m.SessionId == request.SessionId)
+            .OrderBy(m => m.CreatedAt)
+            .ToListAsync();
+
         var relevantChunks = await _ragService.FindRelevantChunksAsync(request.UserResponse, topK: 10);
         var speechContext = _ragService.BuildContextFromChunks(relevantChunks);
-        var rulesContext = await GetRulesContext(generatedSituation);
+        var rulesContext = await GetRulesContext(topicTitle.Length > 0 ? topicTitle : generatedSituation);
         var isLastStep = currentStep >= MaxSteps;
 
-        var systemPrompt = @"Ты - эксперт... " + rulesContext + " " + speechContext;
-        var userMessage = "Ситуация: " + generatedSituation + "\nОтвет сотрудника: " + request.UserResponse;
+        var systemPrompt = await _promptService.GetPromptAsync("evaluate_response", new Dictionary<string, string>
+        {
+            ["rules_context"] = rulesContext,
+            ["speech_context"] = speechContext
+        });
+
+        var userMessage = "ТЕМА: " + topicTitle + "\n" +
+            "Ситуация: " + generatedSituation + "\n" +
+            "Диалог: " + JsonSerializer.Serialize(messages.Select(m => new { role = m.Role.ToString(), content = m.Content })) + "\n" +
+            "Ответ сотрудника: " + request.UserResponse + "\n" +
+            (isLastStep ? "\nЭто последний шаг. Дай итоговую оценку." : "") + "\n\n" +
+            "Оцени ответ и продолжи диалог от лица ПАССАЖИРА.";
 
         try
         {
@@ -129,12 +181,43 @@ public class TrainingController : ControllerBase
             var cleanedResponse = CleanJson(response);
             var evaluation = JsonSerializer.Deserialize<JsonElement>(cleanedResponse);
 
-            var userMessageEntity = new SessionMessage { Id = Guid.NewGuid(), SessionId = sessionId, Role = MessageRole.UserCrew, Content = request.UserResponse, StepNumber = currentStep, AiAnalysis = cleanedResponse, CreatedAt = DateTime.UtcNow };
+            var userMessageEntity = new SessionMessage
+            {
+                Id = Guid.NewGuid(),
+                SessionId = sessionId,
+                Role = MessageRole.UserCrew,
+                Content = request.UserResponse,
+                StepNumber = currentStep,
+                AiAnalysis = cleanedResponse,
+                CreatedAt = DateTime.UtcNow
+            };
             _dbContext.SessionMessages.Add(userMessageEntity);
 
             var nextPhrase = evaluation.TryGetProperty("next_passenger_phrase", out var pp) ? pp.GetString() : null;
             if (!string.IsNullOrEmpty(nextPhrase))
-                _dbContext.SessionMessages.Add(new SessionMessage { Id = Guid.NewGuid(), SessionId = sessionId, Role = MessageRole.AiPassenger, Content = nextPhrase, StepNumber = currentStep + 1, CreatedAt = DateTime.UtcNow });
+            {
+                _dbContext.SessionMessages.Add(new SessionMessage
+                {
+                    Id = Guid.NewGuid(),
+                    SessionId = sessionId,
+                    Role = MessageRole.AiPassenger,
+                    Content = nextPhrase,
+                    StepNumber = currentStep + 1,
+                    CreatedAt = DateTime.UtcNow
+                });
+            }
+
+            _dbContext.AiInteractions.Add(new AiInteraction
+            {
+                Id = Guid.NewGuid(),
+                SessionId = sessionId,
+                MessageId = userMessageEntity.Id,
+                PromptType = "evaluate_response",
+                SystemPrompt = systemPrompt,
+                UserPrompt = userMessage,
+                AiResponse = cleanedResponse,
+                CreatedAt = DateTime.UtcNow
+            });
 
             var totalScore = evaluation.GetProperty("total_score").GetInt32();
             var isSatisfied = evaluation.TryGetProperty("is_satisfied", out var sp) && sp.GetBoolean();
@@ -144,15 +227,47 @@ public class TrainingController : ControllerBase
             if (isCompleted)
             {
                 var session = await _dbContext.TrainingSessions.FindAsync(sessionId);
-                if (session != null) { session.Status = SessionStatus.Completed; session.Score = totalScore; session.CurrentStep = currentStep + 1; session.CompletedAt = DateTime.UtcNow; session.UpdatedAt = DateTime.UtcNow; }
-                completedMessage = currentStep >= MaxSteps ? "Достигнут лимит шагов." : "Пассажир удовлетворен!";
+                if (session != null)
+                {
+                    session.Status = SessionStatus.Completed;
+                    session.Score = totalScore;
+                    session.CurrentStep = currentStep + 1;
+                    session.CompletedAt = DateTime.UtcNow;
+                    session.UpdatedAt = DateTime.UtcNow;
+                }
+                completedMessage = currentStep >= MaxSteps
+                    ? "Достигнут лимит шагов. Тренировка завершена."
+                    : "Пассажир удовлетворен. Тренировка успешно завершена!";
+
+                var rec = evaluation.TryGetProperty("final_recommendations", out var rp) ? rp.GetString() : "";
+                if (!string.IsNullOrEmpty(rec)) completedMessage += "\n\nРекомендации: " + rec;
             }
-            else { var s = await _dbContext.TrainingSessions.FindAsync(sessionId); if (s != null) { s.CurrentStep = currentStep + 1; s.UpdatedAt = DateTime.UtcNow; } }
+            else
+            {
+                var session = await _dbContext.TrainingSessions.FindAsync(sessionId);
+                if (session != null)
+                {
+                    session.CurrentStep = currentStep + 1;
+                    session.UpdatedAt = DateTime.UtcNow;
+                }
+            }
 
             await _dbContext.SaveChangesAsync();
-            return Ok(new { evaluation, nextPassengerPhrase = nextPhrase, currentStep = currentStep + 1, maxSteps = MaxSteps, isCompleted, completedMessage });
+
+            return Ok(new
+            {
+                evaluation,
+                nextPassengerPhrase = nextPhrase,
+                currentStep = currentStep + 1,
+                maxSteps = MaxSteps,
+                isCompleted,
+                completedMessage
+            });
         }
-        catch (Exception ex) { return StatusCode(500, new { error = ex.Message }); }
+        catch (Exception ex)
+        {
+            return StatusCode(500, new { error = ex.Message });
+        }
     }
 
     [HttpPost("{sessionId}/complete")]
@@ -160,9 +275,39 @@ public class TrainingController : ControllerBase
     {
         var session = await _dbContext.TrainingSessions.FirstOrDefaultAsync(s => s.Id == sessionId);
         if (session == null) return NotFound("Сессия не найдена");
-        session.Status = SessionStatus.Completed; session.CompletedAt = DateTime.UtcNow; session.UpdatedAt = DateTime.UtcNow;
+
+        var evaluations = await _dbContext.SessionMessages
+            .Where(m => m.SessionId == sessionId && m.AiAnalysis != null)
+            .ToListAsync();
+
+        var scores = evaluations
+            .Select(m => JsonSerializer.Deserialize<JsonElement>(m.AiAnalysis!))
+            .Where(e => e.TryGetProperty("total_score", out _))
+            .Select(e => e.GetProperty("total_score").GetInt32())
+            .ToList();
+
+        session.Score = scores.Any() ? (int)scores.Average() : 0;
+        session.Status = SessionStatus.Completed;
+        session.CompletedAt = DateTime.UtcNow;
+        session.UpdatedAt = DateTime.UtcNow;
+
+        var user = await _dbContext.Users.FindAsync(session.UserId);
+        if (user != null)
+        {
+            user.LastTrainingDate = DateTime.UtcNow;
+            user.UpdatedAt = DateTime.UtcNow;
+        }
+
         await _dbContext.SaveChangesAsync();
-        return Ok(new { sessionId = session.Id, finalScore = session.Score });
+
+        return Ok(new
+        {
+            sessionId = session.Id,
+            finalScore = session.Score,
+            maxScore = session.MaxScore,
+            totalSteps = session.CurrentStep,
+            isPassed = session.Score >= 70
+        });
     }
 
     [HttpGet("history/{userId}")]
@@ -203,15 +348,23 @@ public class TrainingController : ControllerBase
     [HttpGet("active-session/{userId}")]
     public async Task<IActionResult> GetActiveSession(Guid userId)
     {
-        var session = await _dbContext.TrainingSessions.Where(s => s.UserId == userId && s.Status == SessionStatus.Active).OrderByDescending(s => s.CreatedAt)
+        var session = await _dbContext.TrainingSessions
+            .Where(s => s.UserId == userId && s.Status == SessionStatus.Active)
+            .OrderByDescending(s => s.CreatedAt)
             .Select(s => new
             {
                 s.Id,
                 s.GeneratedSituation,
                 s.CurrentStep,
                 s.TotalSteps,
-                Messages = _dbContext.SessionMessages.Where(m => m.SessionId == s.Id).OrderBy(m => m.CreatedAt).Select(m => new { Role = m.Role.ToString(), m.Content, m.AiAnalysis }).ToList()
-            }).FirstOrDefaultAsync();
+                Messages = _dbContext.SessionMessages
+                    .Where(m => m.SessionId == s.Id)
+                    .OrderBy(m => m.CreatedAt)
+                    .Select(m => new { Role = m.Role.ToString(), m.Content, m.AiAnalysis })
+                    .ToList()
+            })
+            .FirstOrDefaultAsync();
+
         if (session == null) return Ok(new { hasActive = false });
         return Ok(new { hasActive = true, session.Id, session.CurrentStep, session.TotalSteps, session.Messages });
     }
@@ -223,7 +376,6 @@ public class TrainingController : ControllerBase
             .Where(u => u.InstructorId == instructorId && u.IsActive)
             .ToListAsync();
 
-        // Все активные темы
         var allTopics = await _dbContext.TrainingTopics
             .Where(t => t.IsActive)
             .OrderBy(t => t.SortOrder)
