@@ -146,7 +146,6 @@ public class TrainingController : ControllerBase
         }
         await connection.CloseAsync();
 
-        // Получаем тему сессии
         var sessionInfo = await _dbContext.TrainingSessions
             .Include(s => s.Topic)
             .FirstOrDefaultAsync(s => s.Id == sessionId);
@@ -168,12 +167,16 @@ public class TrainingController : ControllerBase
             ["speech_context"] = speechContext
         });
 
+        // Формируем полную историю диалога
+        var dialogHistory = string.Join("\n", messages.Select(m =>
+            (m.Role == MessageRole.AiPassenger ? "ПАССАЖИР: " : "БОРТПРОВОДНИК: ") + m.Content));
+
         var userMessage = "ТЕМА: " + topicTitle + "\n" +
-            "Ситуация: " + generatedSituation + "\n" +
-            "Диалог: " + JsonSerializer.Serialize(messages.Select(m => new { role = m.Role.ToString(), content = m.Content })) + "\n" +
-            "Ответ сотрудника: " + request.UserResponse + "\n" +
-            (isLastStep ? "\nЭто последний шаг. Дай итоговую оценку." : "") + "\n\n" +
-            "Оцени ответ и продолжи диалог от лица ПАССАЖИРА.";
+            "Ситуация: " + generatedSituation + "\n\n" +
+            "ИСТОРИЯ ДИАЛОГА:\n" + dialogHistory + "\n\n" +
+            "Новый ответ сотрудника: " + request.UserResponse + "\n\n" +
+            (isLastStep ? "Это последний шаг. Дай итоговую оценку.\n" : "") +
+            "Оцени ответ В КОНТЕКСТЕ ВСЕГО ДИАЛОГА. Если предыдущие шаги уже решили часть проблемы, не требуй этого снова.";
 
         try
         {
