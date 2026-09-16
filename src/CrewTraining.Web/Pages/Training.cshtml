@@ -26,8 +26,12 @@
 
 <div class="d-flex justify-content-between align-items-center mb-3">
     <h3>Тренировка</h3>
-    <div>
-        <button id="btnNewSession" class="btn btn-outline-primary me-2" onclick="toggleForm()">Новый сценарий</button>
+    <div class="d-flex align-items-center gap-2">
+        <div class="form-check form-switch">
+            <input class="form-check-input" type="checkbox" id="voiceToggle" checked onchange="toggleVoice()" />
+            <label class="form-check-label" for="voiceToggle">🔊 Голос</label>
+        </div>
+        <button id="btnNewSession" class="btn btn-outline-primary" onclick="toggleForm()">Новый сценарий</button>
         <button class="btn btn-danger" id="btnComplete" disabled onclick="completeSession()">Завершить</button>
     </div>
 </div>
@@ -68,10 +72,15 @@
         <div class="chat-messages" id="chatMessages"></div>
         <div class="chat-input">
             <div class="input-group">
+                <button class="btn btn-outline-primary" id="micBtn" onclick="toggleMic()" title="Голосовой ввод">
+                    🎤
+                </button>
                 <input type="text" class="form-control form-control-lg" id="userResponse"
-                       placeholder="Введите ваш ответ пассажиру..." onkeydown="if(event.key==='Enter') submitResponse()" />
+                       placeholder="Введите ваш ответ пассажиру или нажмите 🎤..."
+                       onkeydown="if(event.key==='Enter') submitResponse()" />
                 <button class="btn btn-primary" onclick="submitResponse()">Отправить</button>
             </div>
+            <div id="voiceStatus" class="text-muted mt-2" style="font-size:13px;"></div>
         </div>
     </div>
 </div>
@@ -83,7 +92,105 @@
 
         let sessionId = null;
         let activeSessionData = null;
+        let voiceEnabled = true;
+        let recognition = null;
+        let isRecording = false;
 
+        // === ГОЛОСОВОЙ СИНТЕЗ ===
+        function speak(text) {
+            if (!voiceEnabled || !window.speechSynthesis) return;
+
+            // Останавливаем текущую речь
+            window.speechSynthesis.cancel();
+
+            const utterance = new SpeechSynthesisUtterance(text);
+            utterance.lang = 'ru-RU';
+            utterance.rate = 0.95;
+            utterance.pitch = 1.0;
+
+            // Выбираем русский голос если есть
+            const voices = window.speechSynthesis.getVoices();
+            const ruVoice = voices.find(v => v.lang.startsWith('ru'));
+            if (ruVoice) utterance.voice = ruVoice;
+
+            window.speechSynthesis.speak(utterance);
+        }
+
+        function toggleVoice() {
+            voiceEnabled = document.getElementById('voiceToggle').checked;
+            if (!voiceEnabled) {
+                window.speechSynthesis.cancel();
+            }
+        }
+
+        // === РАСПОЗНАВАНИЕ РЕЧИ ===
+        function initRecognition() {
+            const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+            if (!SpeechRecognition) {
+                document.getElementById('voiceStatus').textContent = '⚠ Голосовой ввод не поддерживается в этом браузере';
+                document.getElementById('micBtn').disabled = true;
+                return null;
+            }
+
+            const rec = new SpeechRecognition();
+            rec.lang = 'ru-RU';
+            rec.continuous = true;
+            rec.interimResults = true;
+
+            rec.onstart = () => {
+                isRecording = true;
+                document.getElementById('micBtn').textContent = '🔴';
+                document.getElementById('voiceStatus').textContent = '🎤 Говорите...';
+            };
+
+            rec.onresult = (event) => {
+                let interim = '';
+                let final = '';
+                for (let i = event.resultIndex; i < event.results.length; i++) {
+                    const transcript = event.results[i][0].transcript;
+                    if (event.results[i].isFinal) {
+                        final += transcript;
+                    } else {
+                        interim += transcript;
+                    }
+                }
+                document.getElementById('userResponse').value = final || interim;
+            };
+
+            rec.onerror = (event) => {
+                console.error('Speech error:', event.error);
+                document.getElementById('voiceStatus').textContent = '⚠ Ошибка: ' + event.error;
+                stopMic();
+            };
+
+            rec.onend = () => {
+                stopMic();
+                document.getElementById('voiceStatus').textContent = '✅ Готово';
+                setTimeout(() => document.getElementById('voiceStatus').textContent = '', 2000);
+            };
+
+            return rec;
+        }
+
+        function toggleMic() {
+            if (!recognition) {
+                recognition = initRecognition();
+                if (!recognition) return;
+            }
+
+            if (isRecording) {
+                recognition.stop();
+            } else {
+                recognition.start();
+            }
+        }
+
+        function stopMic() {
+            isRecording = false;
+            document.getElementById('micBtn').textContent = '🎤';
+        }
+
+        // === ОСТАЛЬНОЙ КОД ===
         async function loadTopics() {
             try {
                 const res = await fetch('https://localhost:7238/api/topics', {
@@ -130,8 +237,8 @@
                     document.getElementById('chatMessages').innerHTML = '';
                     if (session.messages) {
                         session.messages.forEach(m => {
-                            if (m.role === 'AiPassenger') addMessage('passenger', m.content);
-                            else if (m.role === 'UserCrew') addMessage('crew', m.content);
+                            if (m.role === 'AiPassenger') addMessage('passenger', m.content, false);
+                            else if (m.role === 'UserCrew') addMessage('crew', m.content, false);
                         });
                     }
                 }
@@ -149,8 +256,8 @@
             document.getElementById('chatMessages').innerHTML = '';
             if (data.messages) {
                 data.messages.forEach(m => {
-                    if (m.role === 'AiPassenger') addMessage('passenger', m.content);
-                    else if (m.role === 'UserCrew') addMessage('crew', m.content);
+                    if (m.role === 'AiPassenger') addMessage('passenger', m.content, false);
+                    else if (m.role === 'UserCrew') addMessage('crew', m.content, false);
                 });
             }
         }
@@ -192,7 +299,7 @@
                 document.getElementById('generatingBlock').style.display = 'none';
                 document.getElementById('chatContainer').style.display = 'block';
                 document.getElementById('btnComplete').disabled = false;
-                addMessage('passenger', data.passengerFirstPhrase);
+                addMessage('passenger', data.passengerFirstPhrase, true);
             } catch (e) { alert('Ошибка генерации'); document.getElementById('generatingBlock').style.display = 'none'; document.getElementById('newSessionForm').style.display = 'block'; }
         }
 
@@ -201,7 +308,7 @@
             const text = input.value.trim();
             if (!text || !sessionId) return;
             input.value = '';
-            addMessage('crew', text);
+            addMessage('crew', text, false);
             showThinking();
             try {
                 const res = await fetch('https://localhost:7238/api/training/submit-response', {
@@ -213,7 +320,7 @@
                 removeThinking();
                 const eval = data.evaluation;
                 addEvaluation(eval.total_score, eval.criteria, eval.strengths[0], eval.rules_violated);
-                if (data.nextPassengerPhrase) addMessage('passenger', data.nextPassengerPhrase);
+                if (data.nextPassengerPhrase) addMessage('passenger', data.nextPassengerPhrase, true);
                 if (data.isCompleted) completeTraining(data);
             } catch (e) { removeThinking(); alert('Ошибка отправки'); }
         }
@@ -244,12 +351,17 @@
 
         function removeThinking() { clearInterval(window.dotsInterval); document.getElementById('thinkingBlock')?.remove(); }
 
-        function addMessage(role, text) {
+        function addMessage(role, text, speakIt) {
             const msg = document.createElement('div');
             msg.className = 'message ' + (role === 'passenger' ? 'passenger' : 'crew');
             msg.innerHTML = '<div class="message-role">' + (role === 'passenger' ? '👤 Пассажир' : '👨‍✈️ Вы') + '</div><div class="message-text">' + text + '</div>';
             document.getElementById('chatMessages').appendChild(msg);
             document.getElementById('chatMessages').scrollTop = document.getElementById('chatMessages').scrollHeight;
+
+            // Озвучиваем реплику пассажира
+            if (speakIt && role === 'passenger') {
+                speak(text);
+            }
         }
 
         function addEvaluation(score, criteria, strength, violations) {
@@ -273,6 +385,13 @@
             msg.style.cssText = 'background:#E8F5E9;border:2px solid #4CAF50;max-width:100%;font-size:15px;border-radius:8px;';
             msg.innerHTML = '<div class="message-role">✅</div><div class="message-text"><strong>Тренировка завершена!</strong></div>';
             document.getElementById('chatMessages').appendChild(msg);
+        }
+
+        // Инициализация голосов при загрузке
+        if (window.speechSynthesis) {
+            window.speechSynthesis.onvoiceschanged = () => {
+                window.speechSynthesis.getVoices();
+            };
         }
 
         loadTopics();
