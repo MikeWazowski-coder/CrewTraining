@@ -4,9 +4,11 @@ using CrewTraining.Infrastructure.DocumentProcessing;
 using CrewTraining.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.Authorization;
 
 namespace CrewTraining.API.Controllers;
 
+[Authorize(Roles = "admin,methodologist")]
 [ApiController]
 [Route("api/[controller]")]
 public class ModulesController : ControllerBase

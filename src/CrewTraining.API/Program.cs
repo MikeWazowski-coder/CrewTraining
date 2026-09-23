@@ -6,7 +6,8 @@ using Microsoft.IdentityModel.Tokens;
 var builder = WebApplication.CreateBuilder(args);
 
 // JWT аутентификация
-var jwtKey = builder.Configuration["Jwt:Key"] ?? "DefaultKey12345678901234567890";
+var jwtKey = builder.Configuration["Jwt:Key"]
+    ?? throw new InvalidOperationException("JWT Key not configured. Run: dotnet user-secrets set \"Jwt:Key\" \"<your-key>\"");
 var jwtIssuer = builder.Configuration["Jwt:Issuer"] ?? "CrewTraining";
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)

@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using CrewTraining.Infrastructure.Persistence;
 using CrewTraining.Domain.Enums;
+using Microsoft.AspNetCore.Authorization;
 
 namespace CrewTraining.API.Controllers;
 
@@ -16,6 +17,7 @@ public class MethodologistController : ControllerBase
         _dbContext = dbContext;
     }
 
+    [Authorize(Roles = "methodologist,admin")]
     [HttpGet("stats")]
     public async Task<IActionResult> GetMethodologistStats([FromQuery] Guid? topicId)
     {

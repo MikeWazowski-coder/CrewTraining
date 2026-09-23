@@ -6,6 +6,7 @@ using CrewTraining.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
+using Microsoft.AspNetCore.Authorization;
 
 namespace CrewTraining.API.Controllers;
 
@@ -43,6 +44,7 @@ public class TrainingController : ControllerBase
         return response.Replace("```json", "").Replace("```", "").Trim();
     }
 
+    [Authorize]
     [HttpPost("generate-scenario")]
     public async Task<IActionResult> GenerateScenario([FromBody] GenerateScenarioRequest request)
     {
@@ -118,6 +120,7 @@ public class TrainingController : ControllerBase
         }
     }
 
+    [Authorize]
     [HttpPost("submit-response")]
     public async Task<IActionResult> SubmitResponse([FromBody] SubmitResponseRequest request)
     {
@@ -273,6 +276,7 @@ public class TrainingController : ControllerBase
         }
     }
 
+    [Authorize]
     [HttpPost("{sessionId}/complete")]
     public async Task<IActionResult> CompleteSession(Guid sessionId)
     {
@@ -313,6 +317,7 @@ public class TrainingController : ControllerBase
         });
     }
 
+    [Authorize]
     [HttpGet("history/{userId}")]
     public async Task<IActionResult> GetHistory(Guid userId)
     {
@@ -348,6 +353,7 @@ public class TrainingController : ControllerBase
         return Ok(sessions);
     }
 
+    [Authorize]
     [HttpGet("active-session/{userId}")]
     public async Task<IActionResult> GetActiveSession(Guid userId)
     {
@@ -372,6 +378,7 @@ public class TrainingController : ControllerBase
         return Ok(new { hasActive = true, session.Id, session.CurrentStep, session.TotalSteps, session.Messages });
     }
 
+    [Authorize]
     [HttpGet("instructor-stats/{instructorId}")]
     public async Task<IActionResult> GetInstructorStats(Guid instructorId, [FromQuery] Guid? topicId)
     {
