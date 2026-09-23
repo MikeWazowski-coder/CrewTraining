@@ -1,4 +1,5 @@
 using System.Text;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using CrewTraining.Infrastructure.Persistence;
@@ -17,6 +18,7 @@ public class UsersController : ControllerBase
         _dbContext = dbContext;
     }
 
+    [Authorize(Roles = "instructor,department_head,department_deputy")]
     [HttpPost("create")]
     public async Task<IActionResult> CreateUser([FromBody] CreateUserRequest request)
     {
@@ -28,11 +30,7 @@ public class UsersController : ControllerBase
         if (await _dbContext.Users.AnyAsync(u => u.Email == request.Email))
             return BadRequest(new { message = "Пользователь с таким email уже существует" });
 
-        var login = string.IsNullOrWhiteSpace(request.Login)
-    ? GenerateLogin(request.LastName, request.FirstName, request.MiddleName)
-    : request.Login;
-        var password = GeneratePassword(request.FirstName, request.LastName, request.MiddleName);
-
+        // Получаем создателя с ролью
         var creator = await _dbContext.Users
             .Include(u => u.Department)
             .FirstOrDefaultAsync(u => u.Id == request.CreatedByUserId);
@@ -40,12 +38,41 @@ public class UsersController : ControllerBase
         if (creator == null)
             return BadRequest(new { message = "Создатель не найден" });
 
+        if (creator.DepartmentId == null)
+            return BadRequest(new { message = "У создателя нет привязки к отделу" });
+
+        // Получаем роль создателя
+        var creatorRole = await _dbContext.Roles.FindAsync(creator.RoleId);
+        var creatorRoleName = creatorRole?.Name ?? "";
+
+        // Проверяем права на создание запрашиваемой роли
         var roleName = request.Role switch
         {
             "instructor" => "instructor",
             "crew_member" => "crew_member",
             _ => throw new ArgumentException("Неверная роль")
         };
+
+        // Инструктор может создавать ТОЛЬКО бортпроводников
+        if (creatorRoleName == "instructor" && roleName != "crew_member")
+            return Forbid();
+
+        // Начальник/зам могут создавать ТОЛЬКО инструкторов
+        if ((creatorRoleName == "department_head" || creatorRoleName == "department_deputy")
+            && roleName != "instructor")
+            return Forbid();
+
+        // Генерируем логин если не передан
+        var login = string.IsNullOrWhiteSpace(request.Login)
+            ? GenerateLogin(request.LastName, request.FirstName, request.MiddleName)
+            : request.Login;
+
+        // Проверка на существующий логин
+        if (await _dbContext.Users.AnyAsync(u => u.Login == login))
+            return BadRequest(new { message = "Пользователь с таким логином уже существует" });
+
+        // Генерируем пароль
+        var password = GeneratePassword(request.FirstName, request.LastName, request.MiddleName);
 
         var role = await _dbContext.Roles.FirstOrDefaultAsync(r => r.Name == roleName);
 
@@ -59,8 +86,8 @@ public class UsersController : ControllerBase
             LastName = request.LastName,
             MiddleName = request.MiddleName,
             RoleId = role!.Id,
-            DepartmentId = creator.DepartmentId,
-            InstructorId = roleName == "crew_member" ? request.CreatedByUserId : null,
+            DepartmentId = creator.DepartmentId, // Всегда отдел создателя
+            InstructorId = roleName == "crew_member" ? creator.Id : null, // Инструктор = создатель
             IsActive = true,
             CreatedAt = DateTime.UtcNow,
             UpdatedAt = DateTime.UtcNow
@@ -79,6 +106,7 @@ public class UsersController : ControllerBase
         });
     }
 
+    [Authorize(Roles = "department_head,department_deputy")]
     [HttpPost("promote")]
     public async Task<IActionResult> PromoteUser([FromBody] PromoteRequest request)
     {
@@ -90,7 +118,17 @@ public class UsersController : ControllerBase
         if (role == null)
             return BadRequest(new { message = "Роль не найдена" });
 
+        // Проверяем что текущая роль пользователя = crew_member
+        var currentRole = await _dbContext.Roles.FindAsync(user.RoleId);
+        if (currentRole?.Name != "crew_member")
+            return BadRequest(new { message = "Повышать можно только бортпроводников" });
+
+        // Проверяем что новая роль = instructor
+        if (request.NewRole != "instructor")
+            return BadRequest(new { message = "Можно повысить только до инструктора" });
+
         user.RoleId = role.Id;
+        user.InstructorId = null; // Инструктор не имеет инструктора
         user.UpdatedAt = DateTime.UtcNow;
         await _dbContext.SaveChangesAsync();
 

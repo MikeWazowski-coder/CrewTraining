@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using CrewTraining.Infrastructure.Persistence;
 using CrewTraining.Domain.Enums;
+using Microsoft.AspNetCore.Authorization;
 
 namespace CrewTraining.API.Controllers;
 
@@ -16,6 +17,7 @@ public class DepartmentController : ControllerBase
         _dbContext = dbContext;
     }
 
+    [Authorize(Roles = "department_head,department_deputy,methodologist,admin")]
     [HttpGet("stats/{userId}")]
     public async Task<IActionResult> GetDepartmentStats(Guid userId, [FromQuery] Guid? topicId)
     {
@@ -112,6 +114,7 @@ public class DepartmentController : ControllerBase
         });
     }
 
+    [Authorize(Roles = "department_head,department_deputy,methodologist,admin")]
     [HttpGet("crew/{instructorId}")]
     public async Task<IActionResult> GetCrewByInstructor(Guid instructorId, [FromQuery] Guid? topicId)
     {
