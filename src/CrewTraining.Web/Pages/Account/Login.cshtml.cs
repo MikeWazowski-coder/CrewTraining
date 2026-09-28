@@ -50,6 +50,11 @@ public class LoginModel : PageModel
 
             return Redirect(startPage ?? "/Training");
         }
+        else if ((int)response.StatusCode == 429)
+        {
+            ErrorMessage = "Слишком много попыток входа. Попробуйте через минуту.";
+            return Page();
+        }
 
         ErrorMessage = "Неверный логин или пароль";
         return Page();
