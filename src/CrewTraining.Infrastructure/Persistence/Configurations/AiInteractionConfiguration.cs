@@ -19,7 +19,7 @@ public class AiInteractionConfiguration : IEntityTypeConfiguration<AiInteraction
         builder.Property(i => i.UserPrompt).HasColumnName("user_prompt");
         builder.Property(i => i.AiResponse).HasColumnName("ai_response").IsRequired().HasColumnType("jsonb");
         builder.Property(i => i.TokensUsed).HasColumnName("tokens_used");
-        builder.Property(i => i.CostEstimate).HasColumnName("cost_estimate").HasColumnType("decimal(10,6)");
+        builder.Property(i => i.CostEstimate).HasColumnName("cost_estimate").HasColumnType("numeric(10,6)");
         builder.Property(i => i.LatencyMs).HasColumnName("latency_ms");
         builder.Property(i => i.CreatedAt).HasColumnName("created_at");
 

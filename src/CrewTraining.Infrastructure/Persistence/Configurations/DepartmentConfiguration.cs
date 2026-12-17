@@ -20,6 +20,7 @@ public class DepartmentConfiguration : IEntityTypeConfiguration<Department>
 
         builder.HasOne(d => d.DepartmentType)
             .WithMany(dt => dt.Departments)
-            .HasForeignKey(d => d.DepartmentTypeId);
+            .HasForeignKey(d => d.DepartmentTypeId)
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }

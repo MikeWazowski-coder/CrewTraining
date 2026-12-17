@@ -17,7 +17,7 @@ public class ScenarioTemplate
     public DifficultyLevel DifficultyLevel { get; set; } = DifficultyLevel.Medium;
     public int? EstimatedTime { get; set; }
     public int PassingScore { get; set; } = 70;
-    public string? RequiredModules { get; set; } // JSONB массив
+    public Guid[]? RequiredModules { get; set; }
     public bool IsActive { get; set; } = true;
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 

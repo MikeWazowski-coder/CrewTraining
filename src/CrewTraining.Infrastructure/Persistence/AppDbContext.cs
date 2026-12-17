@@ -21,6 +21,15 @@ public class AppDbContext : DbContext, IAppDbContext
     public DbSet<TrainingTopic> TrainingTopics => Set<TrainingTopic>();
     public DbSet<Role> Roles => Set<Role>();
     public DbSet<Prompt> Prompts => Set<Prompt>();
+    public DbSet<ScheduleStatus> ScheduleStatuses => Set<ScheduleStatus>();
+    public DbSet<EnrollmentStatus> EnrollmentStatuses => Set<EnrollmentStatus>();
+    public DbSet<TechnicalLesson> TechnicalLessons => Set<TechnicalLesson>();
+    public DbSet<LessonPeriod> LessonPeriods => Set<LessonPeriod>();
+    public DbSet<LessonSchedule> LessonSchedules => Set<LessonSchedule>();
+    public DbSet<LessonEnrollment> LessonEnrollments => Set<LessonEnrollment>();
+    public DbSet<LessonQuestion> LessonQuestions => Set<LessonQuestion>();
+    public DbSet<LessonQuestionOption> LessonQuestionOptions => Set<LessonQuestionOption>();
+    public DbSet<LessonAnswer> LessonAnswers => Set<LessonAnswer>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

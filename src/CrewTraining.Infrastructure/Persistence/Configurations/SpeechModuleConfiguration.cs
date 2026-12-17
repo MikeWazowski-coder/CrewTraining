@@ -20,7 +20,7 @@ public class SpeechModuleConfiguration : IEntityTypeConfiguration<SpeechModule>
         builder.Property(m => m.CommunicationTechniques).HasColumnName("communication_techniques").HasColumnType("jsonb");
         builder.Property(m => m.ProhibitedPhrases).HasColumnName("prohibited_phrases").HasColumnType("jsonb");
         builder.Property(m => m.MandatoryElements).HasColumnName("mandatory_elements").HasColumnType("jsonb");
-        builder.Property(m => m.DifficultyLevel).HasColumnName("difficulty_level");
+        builder.Property(m => m.DifficultyLevel).HasColumnName("difficulty_level").HasConversion<short>();
         builder.Property(m => m.DurationMinutes).HasColumnName("duration_minutes");
         builder.Property(m => m.Language).HasColumnName("language").HasMaxLength(10);
         builder.Property(m => m.Tags).HasColumnName("tags");
@@ -32,6 +32,7 @@ public class SpeechModuleConfiguration : IEntityTypeConfiguration<SpeechModule>
 
         builder.HasOne(m => m.Category)
             .WithMany(c => c.SpeechModules)
-            .HasForeignKey(m => m.CategoryId);
+            .HasForeignKey(m => m.CategoryId)
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }

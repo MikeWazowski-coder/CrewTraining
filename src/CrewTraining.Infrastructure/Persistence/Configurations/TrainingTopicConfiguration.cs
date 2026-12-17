@@ -14,7 +14,7 @@ public class TrainingTopicConfiguration : IEntityTypeConfiguration<TrainingTopic
         builder.Property(t => t.Id).HasColumnName("id").ValueGeneratedOnAdd();
         builder.Property(t => t.Title).HasColumnName("title").IsRequired().HasMaxLength(255);
         builder.Property(t => t.Description).HasColumnName("description");
-        builder.Property(t => t.DifficultyLevel).HasColumnName("difficulty_level");
+        builder.Property(t => t.DifficultyLevel).HasColumnName("difficulty_level").HasConversion<short>();
         builder.Property(t => t.IsActive).HasColumnName("is_active");
         builder.Property(t => t.SortOrder).HasColumnName("sort_order");
         builder.Property(t => t.Prompt).HasColumnName("prompt");

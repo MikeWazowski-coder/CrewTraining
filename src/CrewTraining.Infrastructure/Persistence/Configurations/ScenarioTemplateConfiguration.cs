@@ -21,10 +21,10 @@ public class ScenarioTemplateConfiguration : IEntityTypeConfiguration<ScenarioTe
         builder.Property(t => t.AiTopP).HasColumnName("ai_top_p");
         builder.Property(t => t.AiFrequencyPenalty).HasColumnName("ai_frequency_penalty");
         builder.Property(t => t.AiPresencePenalty).HasColumnName("ai_presence_penalty");
-        builder.Property(t => t.DifficultyLevel).HasColumnName("difficulty_level");
+        builder.Property(t => t.DifficultyLevel).HasColumnName("difficulty_level").HasConversion<short>();
         builder.Property(t => t.EstimatedTime).HasColumnName("estimated_time");
-        builder.Property(t => t.PassingScore).HasColumnName("passing_score");
-        builder.Property(t => t.RequiredModules).HasColumnName("required_modules");
+        builder.Property(t => t.PassingScore).HasColumnName("passing_score").HasConversion<short>();
+        builder.Property(t => t.RequiredModules).HasColumnName("required_modules").HasColumnType("uuid[]");
         builder.Property(t => t.IsActive).HasColumnName("is_active");
         builder.Property(t => t.CreatedAt).HasColumnName("created_at");
     }

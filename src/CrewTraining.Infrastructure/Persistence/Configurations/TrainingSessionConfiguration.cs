@@ -19,8 +19,8 @@ public class TrainingSessionConfiguration : IEntityTypeConfiguration<TrainingSes
         builder.Property(s => s.Status).HasColumnName("status").HasMaxLength(20).HasConversion<string>();
         builder.Property(s => s.CurrentStep).HasColumnName("current_step");
         builder.Property(s => s.TotalSteps).HasColumnName("total_steps");
-        builder.Property(s => s.Score).HasColumnName("score");
-        builder.Property(s => s.MaxScore).HasColumnName("max_score");
+        builder.Property(s => s.Score).HasColumnName("score").HasConversion<short?>();
+        builder.Property(s => s.MaxScore).HasColumnName("max_score").HasConversion<short>();
         builder.Property(s => s.CompletedAt).HasColumnName("completed_at");
         builder.Property(s => s.AiModelUsed).HasColumnName("ai_model_used").HasMaxLength(50);
         builder.Property(s => s.AiTokensUsed).HasColumnName("ai_tokens_used");
@@ -29,7 +29,8 @@ public class TrainingSessionConfiguration : IEntityTypeConfiguration<TrainingSes
 
         builder.HasOne(s => s.User)
             .WithMany(u => u.TrainingSessions)
-            .HasForeignKey(s => s.UserId);
+            .HasForeignKey(s => s.UserId)
+            .OnDelete(DeleteBehavior.Restrict);
 
         builder.HasOne(s => s.ScenarioTemplate)
             .WithMany(t => t.TrainingSessions)

@@ -25,7 +25,7 @@ public class UserConfiguration : IEntityTypeConfiguration<User>
         builder.Property(u => u.InstructorId).HasColumnName("instructor_id");
         builder.Property(u => u.YearsOfExperience).HasColumnName("years_of_experience");
         builder.Property(u => u.IsActive).HasColumnName("is_active");
-        builder.Property(u => u.LastTrainingDate).HasColumnName("last_training_date");
+        builder.Property(u => u.LastTrainingDate).HasColumnName("last_training_date").HasColumnType("date");
         builder.Property(u => u.Metadata).HasColumnName("metadata").HasColumnType("jsonb");
         builder.Property(u => u.CreatedAt).HasColumnName("created_at");
         builder.Property(u => u.UpdatedAt).HasColumnName("updated_at");
@@ -40,6 +40,7 @@ public class UserConfiguration : IEntityTypeConfiguration<User>
 
         builder.HasOne(u => u.Role)
             .WithMany(r => r.Users)
-            .HasForeignKey(u => u.RoleId);
+            .HasForeignKey(u => u.RoleId)
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }
